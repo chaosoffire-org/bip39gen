@@ -1,0 +1,18 @@
+{
+  "name": "bip39gen-site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "wasm-pack build ../wasm --target web --out-name bip39gen_wasm --out-dir ../site/public/wasm",
+    "dev": "npm run wasm && astro dev",
+    "build": "npm run wasm && astro build",
+    "preview": "node scripts/serve.mjs",
+    "test:e2e": "npm run build && playwright test",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "astro": "7.4.14"
+  }
+}

@@ -1,0 +1,9 @@
+/target
+/wasm/pkg
+/site/node_modules
+/site/dist
+/site/test-results
+/site/playwright-report
+/site/public/wasm
+
+/site/.astro

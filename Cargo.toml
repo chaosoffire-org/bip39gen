@@ -1,0 +1,36 @@
+[package]
+name = "bip39gen"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "BIP39 generation library: raw 16/32-byte entropy, OS random, Argon2id passphrase, and hybrid modes"
+license = "MIT"
+
+[workspace]
+members = ["wasm"]
+
+[lib]
+name = "bip39gen"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bip39gen"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+base64 = "0.22"
+bip39 = "2"
+clap = { version = "4", features = ["derive"], optional = true }
+hex = "0.4"
+rand = "0.8"
+sha2 = "0.10"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
