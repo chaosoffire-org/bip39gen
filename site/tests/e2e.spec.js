@@ -7,7 +7,17 @@ const PASSPHRASE_12 =
 const HYBRID_12 =
   "measure unique club happy inhale future virus advice garment tackle wolf disorder";
 
-const wordCount = (text) => text.trim().split(/\s+/).length;
+async function mnemonicWords(page) {
+  return page
+    .locator("#mnemonic .word")
+    .evaluateAll((elements) => elements.map((element) => element.textContent));
+}
+
+async function expectMnemonic(page, expected, timeout = 10_000) {
+  await expect
+    .poll(async () => (await mnemonicWords(page)).join(" "), { timeout })
+    .toBe(expected);
+}
 
 async function openAdvanced(page) {
   await page.getByTestId("advanced-toggle").check();
@@ -27,6 +37,17 @@ async function moveMouse(page, count = 12) {
   }
 }
 
+async function generateDeterministicHexZero(page) {
+  await openAdvanced(page);
+  await page.getByTestId("mode-det").click();
+  await page.getByTestId("det-hex").check();
+  await page
+    .getByTestId("det-hex-input")
+    .fill("00000000000000000000000000000000");
+  await page.getByTestId("generate").click();
+  await expectMnemonic(page, ZERO_12);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("wasm-status")).toContainText("ready", {
@@ -36,15 +57,11 @@ test.beforeEach(async ({ page }) => {
 
 test("basic 12 and 24 words", async ({ page }) => {
   await page.getByTestId("generate").click();
-  await expect
-    .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
-    .toBe(12);
+  await expect.poll(async () => (await mnemonicWords(page)).length).toBe(12);
 
   await page.locator('[data-role="words"] [data-words="24"]').click();
   await page.getByTestId("generate").click();
-  await expect
-    .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
-    .toBe(24);
+  await expect.poll(async () => (await mnemonicWords(page)).length).toBe(24);
 });
 
 test("advanced RNG with mouse and optional sources", async ({ page }) => {
@@ -71,9 +88,7 @@ test("advanced RNG with mouse and optional sources", async ({ page }) => {
   await page.getByTestId("rng-passphrase").fill("de");
 
   await page.getByTestId("generate").click();
-  await expect
-    .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
-    .toBe(12);
+  await expect.poll(async () => (await mnemonicWords(page)).length).toBe(12);
 });
 
 test("deterministic modes and vectors", async ({ page }) => {
@@ -83,30 +98,26 @@ test("deterministic modes and vectors", async ({ page }) => {
 
   await page.getByTestId("det-base64-input").fill("AAAAAAAAAAAAAAAAAAAAAA==");
   await page.getByTestId("generate").click();
-  await expect(page.getByTestId("mnemonic")).toHaveText(ZERO_12);
+  await expectMnemonic(page, ZERO_12);
 
   await page.getByTestId("det-hex").check();
   await page
     .getByTestId("det-hex-input")
     .fill("00000000000000000000000000000000");
   await page.getByTestId("generate").click();
-  await expect(page.getByTestId("mnemonic")).toHaveText(ZERO_12);
+  await expectMnemonic(page, ZERO_12);
 
   await page.getByTestId("det-passphrase").check();
   await page.getByTestId("det-passphrase-input").fill("test");
   await page.getByTestId("generate").click();
-  await expect(page.getByTestId("mnemonic")).toHaveText(PASSPHRASE_12, {
-    timeout: 60_000,
-  });
+  await expectMnemonic(page, PASSPHRASE_12, 60_000);
 
   await page.getByTestId("det-hybrid").check();
   await page.getByTestId("det-hybrid-base64").fill("Yw==");
   await page.getByTestId("det-hybrid-hex").fill("6162");
   await page.getByTestId("det-hybrid-passphrase").fill("de");
   await page.getByTestId("generate").click();
-  await expect(page.getByTestId("mnemonic")).toHaveText(HYBRID_12, {
-    timeout: 60_000,
-  });
+  await expectMnemonic(page, HYBRID_12, 60_000);
 });
 
 test("deterministic raw input must match selected word count", async ({
@@ -130,24 +141,37 @@ test("advanced invalid hex shows an error", async ({ page }) => {
   await expect(page.getByTestId("error")).toContainText("invalid hex");
 });
 
-test("copy button copies the mnemonic", async ({ page, context }) => {
+test("copy button copies only the words", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByTestId("generate").click();
-  await expect
-    .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
-    .toBe(12);
+  await generateDeterministicHexZero(page);
   await page.getByTestId("copy").click();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-  expect(wordCount(clipboard)).toBe(12);
+  expect(clipboard.trim()).toBe(ZERO_12);
+  expect(clipboard).not.toMatch(/\b\d+\./);
+});
+
+test("manual selection copies only the words", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await generateDeterministicHexZero(page);
+  await page.locator("#mnemonic").selectText();
+  await page.keyboard.press("Control+C");
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  const normalized = clipboard.trim().replace(/\s+/g, " ");
+  expect(normalized).toBe(ZERO_12);
+  expect(clipboard).not.toMatch(/\b\d+\./);
 });
 
 test("capture screenshots", async ({ page }) => {
   await page.getByTestId("generate").click();
-  await expect
-    .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
-    .toBe(12);
+  await expect.poll(async () => (await mnemonicWords(page)).length).toBe(12);
   await page.waitForTimeout(200);
   await page.screenshot({ path: "screenshots/desktop.png", fullPage: true });
+
+  await page.locator('[data-role="words"] [data-words="24"]').click();
+  await page.getByTestId("generate").click();
+  await expect.poll(async () => (await mnemonicWords(page)).length).toBe(24);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "screenshots/desktop-24.png", fullPage: true });
 
   await page.getByTestId("advanced-toggle").check();
   await page.waitForTimeout(200);

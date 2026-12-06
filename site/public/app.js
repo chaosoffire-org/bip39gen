@@ -39,7 +39,17 @@ function showError(error) {
 function showResult(result) {
   clearError();
   currentMnemonic = result?.mnemonic || "";
-  mnemonicEl.textContent = currentMnemonic;
+  const words = currentMnemonic.trim() ? currentMnemonic.trim().split(/\s+/) : [];
+  mnemonicEl.dataset.count = String(words.length);
+  mnemonicEl.replaceChildren(
+    ...words.map((word, index) => {
+      const span = document.createElement("span");
+      span.className = "word";
+      span.dataset.index = String(index + 1);
+      span.textContent = word;
+      return span;
+    }),
+  );
   output.hidden = false;
   copyBtn.disabled = !currentMnemonic;
 }
