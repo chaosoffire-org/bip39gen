@@ -19,7 +19,10 @@ const description = 'A small offline BIP39 mnemonic generator.';
   <body>
     <div class="wrap">
       <header class="head">
-        <h1>BIP39 Generator</h1>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">B39</span>
+          <h1>BIP39 Generator</h1>
+        </div>
         <span
           class="status"
           id="wasm-status"
@@ -30,8 +33,6 @@ const description = 'A small offline BIP39 mnemonic generator.';
           loading…
         </span>
       </header>
-
-      <p class="intro">Generate a 12- or 24-word mnemonic. Everything runs in your browser.</p>
 
       <main class="card">
         <div class="basic-row">
@@ -220,15 +221,15 @@ const description = 'A small offline BIP39 mnemonic generator.';
       </main>
 
       <footer class="foot">
-        <p>Not audited. Use at your own risk.</p>
-        <p>
+        <span>Not audited. Use at your own risk.</span>
+        <span>
           Mouse entropy inspired by
           <a
             href="https://www.bitaddress.org/bitaddress.org-v3.3.0-SHA256-dec17c07685e1870960903d8f58090475b25af946fe95a734f88408cef4aa194.html"
             target="_blank"
             rel="noreferrer">bitaddress.org</a
           >.
-        </p>
+        </span>
       </footer>
     </div>
     <script is:inline src="app.js" type="module"></script>
@@ -237,19 +238,20 @@ const description = 'A small offline BIP39 mnemonic generator.';
 
 <style>
   :root {
-    --paper: #fbfaf7;
-    --ink: #1f1d1a;
-    --muted: #6f6a61;
-    --line: #ddd7cb;
-    --line-strong: #c9c1b2;
-    --accent: #1f5a45;
-    --accent-soft: #e8f0eb;
-    --warn: #8a5a00;
-    --warn-bg: #fbf3e2;
-    --error: #a13d2d;
+    color-scheme: dark;
+    --bg: #070a0f;
+    --panel: rgba(13, 18, 26, 0.86);
+    --border: rgba(148, 163, 184, 0.15);
+    --border-strong: rgba(94, 234, 212, 0.28);
+    --text: #e7eef7;
+    --muted: #8b98a5;
+    --faint: #5b6b7f;
+    --accent: #5eead4;
+    --accent-2: #86efac;
+    --warn: #fbbf24;
+    --error: #fb7185;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   }
 
   * {
@@ -262,62 +264,122 @@ const description = 'A small offline BIP39 mnemonic generator.';
 
   body {
     margin: 0;
-    background: var(--paper);
-    color: var(--ink);
+    min-height: 100vh;
+    background:
+      radial-gradient(800px 420px at 10% -10%, rgba(94, 234, 212, 0.1), transparent 60%),
+      radial-gradient(600px 360px at 95% 0%, rgba(167, 139, 250, 0.06), transparent 60%),
+      var(--bg);
+    color: var(--text);
     font-family: var(--sans);
     font-size: 15px;
     line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+    background-size: 52px 52px;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
   }
 
   .wrap {
     max-width: 720px;
     margin: 0 auto;
-    padding: 48px 20px 40px;
+    padding: 40px 24px 48px;
   }
 
   .head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--line);
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: linear-gradient(145deg, rgba(94, 234, 212, 0.12), rgba(94, 234, 212, 0.02));
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
   }
 
   h1 {
     margin: 0;
-    font-family: var(--serif);
-    font-size: 30px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
   }
 
   .status {
-    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--faint);
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warn);
   }
 
   .status[data-state="ready"] {
     color: var(--accent);
   }
 
+  .status[data-state="ready"]::before {
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(94, 234, 212, 0.6);
+  }
+
   .status[data-state="error"] {
     color: var(--error);
   }
 
-  .intro {
-    margin: 14px 0 22px;
-    color: var(--muted);
-    font-size: 14px;
+  .status[data-state="error"]::before {
+    background: var(--error);
   }
 
   .card {
-    padding: 20px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: #fff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    margin-top: 26px;
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgba(17, 25, 38, 0.9), rgba(9, 14, 21, 0.92));
+    box-shadow:
+      0 24px 70px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    backdrop-filter: blur(14px);
   }
 
   .basic-row {
@@ -330,33 +392,36 @@ const description = 'A small offline BIP39 mnemonic generator.';
 
   .segmented {
     display: inline-flex;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 7px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: rgba(148, 163, 184, 0.04);
   }
 
   .segmented button {
     appearance: none;
-    padding: 8px 13px;
+    padding: 7px 12px;
     border: 0;
+    border-radius: 6px;
     background: transparent;
     color: var(--muted);
     font-family: var(--sans);
-    font-size: 13px;
+    font-size: 12.5px;
     cursor: pointer;
   }
 
   .segmented button[aria-pressed="true"] {
-    background: var(--accent-soft);
+    background: rgba(94, 234, 212, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.16);
     color: var(--accent);
   }
 
   .advanced-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12.5px;
     cursor: pointer;
   }
 
@@ -367,28 +432,29 @@ const description = 'A small offline BIP39 mnemonic generator.';
   .mark {
     display: inline-grid;
     place-items: center;
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--line-strong);
+    width: 15px;
+    height: 15px;
+    border: 1px solid rgba(251, 191, 36, 0.3);
     border-radius: 50%;
     color: var(--warn);
     font-family: var(--mono);
-    font-size: 10px;
+    font-size: 9px;
   }
 
   .warning {
-    margin: 14px 0 0;
+    margin: 16px 0 0;
     padding: 9px 11px;
-    border-left: 3px solid var(--warn);
-    background: var(--warn-bg);
-    color: var(--warn);
-    font-size: 12.5px;
+    border-left: 2px solid var(--warn);
+    border-radius: 0 6px 6px 0;
+    background: rgba(251, 191, 36, 0.05);
+    color: #e9d5a1;
+    font-size: 12px;
   }
 
   .advanced {
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
   }
 
   .mode {
@@ -399,9 +465,9 @@ const description = 'A small offline BIP39 mnemonic generator.';
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 10px 0;
-    color: var(--ink);
-    font-size: 13.5px;
+    margin: 9px 0;
+    color: var(--muted);
+    font-size: 12.5px;
     cursor: pointer;
   }
 
@@ -410,26 +476,26 @@ const description = 'A small offline BIP39 mnemonic generator.';
   }
 
   .muted {
-    color: var(--muted);
-    font-size: 12px;
+    color: var(--faint);
+    font-size: 11px;
   }
 
   input[type="text"],
   input[type="password"],
   textarea {
     width: 100%;
-    margin: 4px 0 12px;
+    margin: 3px 0 10px;
     padding: 9px 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: #fff;
-    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: rgba(5, 9, 14, 0.7);
+    color: var(--text);
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: 12px;
   }
 
   textarea {
-    min-height: 58px;
+    min-height: 54px;
     resize: vertical;
   }
 
@@ -437,20 +503,20 @@ const description = 'A small offline BIP39 mnemonic generator.';
   textarea:focus,
   button:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 
   .pad {
-    margin: 8px 0 12px;
+    margin: 6px 0 10px;
   }
 
   #entropy-pad {
     display: block;
     width: 100%;
-    height: 120px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: #fcfbf8;
+    height: 108px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #070b11;
     cursor: crosshair;
     touch-action: none;
   }
@@ -459,10 +525,10 @@ const description = 'A small offline BIP39 mnemonic generator.';
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 6px;
-    color: var(--muted);
+    margin-top: 5px;
+    color: var(--faint);
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 10px;
   }
 
   .link {
@@ -480,15 +546,16 @@ const description = 'A small offline BIP39 mnemonic generator.';
   .radios {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 18px;
-    margin: 12px 0 14px;
+    gap: 9px 16px;
+    margin: 10px 0 12px;
   }
 
   .radios label {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13.5px;
+    color: var(--muted);
+    font-size: 12.5px;
     cursor: pointer;
   }
 
@@ -507,24 +574,31 @@ const description = 'A small offline BIP39 mnemonic generator.';
     margin-top: 16px;
     padding: 11px 14px;
     border: 0;
-    border-radius: 7px;
-    background: var(--accent);
-    color: #fff;
+    border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 10px 28px rgba(94, 234, 212, 0.14);
+    color: #04120e;
     font-family: var(--sans);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 13.5px;
+    font-weight: 700;
     cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+  }
+
+  .primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 32px rgba(94, 234, 212, 0.2);
   }
 
   .primary:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 
   .output {
     margin-top: 20px;
     padding-top: 16px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
   }
 
   .output-head {
@@ -532,16 +606,20 @@ const description = 'A small offline BIP39 mnemonic generator.';
     align-items: center;
     justify-content: space-between;
     margin-bottom: 8px;
-    color: var(--muted);
-    font-size: 12px;
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
   }
 
   #mnemonic {
     display: block;
     padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: #fcfbf8;
+    border: 1px dashed rgba(94, 234, 212, 0.24);
+    border-radius: 8px;
+    background: rgba(5, 9, 14, 0.55);
+    color: #d9f7ee;
     font-family: var(--mono);
     font-size: 14px;
     line-height: 1.9;
@@ -551,41 +629,49 @@ const description = 'A small offline BIP39 mnemonic generator.';
   .error {
     margin-top: 14px;
     color: var(--error);
-    font-size: 12.5px;
+    font-size: 12px;
   }
 
   .foot {
-    margin-top: 28px;
-    color: var(--muted);
-    font-size: 11.5px;
-    line-height: 1.6;
-  }
-
-  .foot p {
-    margin: 2px 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 22px;
+    color: var(--faint);
+    font-size: 10.5px;
+    line-height: 1.5;
   }
 
   .foot a {
     color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   @media (max-width: 520px) {
     .wrap {
-      padding: 28px 14px;
-    }
-
-    h1 {
-      font-size: 24px;
+      padding: 26px 14px 32px;
     }
 
     .card {
       padding: 15px;
+    }
+
+    .foot {
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .status {
+      font-size: 9px;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     * {
       scroll-behavior: auto !important;
+      transition-duration: 0.001ms !important;
+      animation-duration: 0.001ms !important;
     }
   }
 </style>
