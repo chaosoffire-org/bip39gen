@@ -7,6 +7,11 @@ const advancedWarning = byId("advanced-warning");
 const generateBtn = byId("generate");
 const output = byId("output");
 const mnemonicEl = byId("mnemonic");
+const addressesEl = byId("addresses");
+const addrBitcoin = byId("addr-bitcoin");
+const addrEthereum = byId("addr-ethereum");
+const addrSolana = byId("addr-solana");
+const addrTron = byId("addr-tron");
 const copyBtn = byId("copy");
 const errorEl = byId("error");
 
@@ -32,6 +37,7 @@ function showError(error) {
   errorEl.textContent = error?.message || String(error);
   errorEl.hidden = false;
   output.hidden = true;
+  addressesEl.hidden = true;
   copyBtn.disabled = true;
   currentMnemonic = "";
 }
@@ -52,6 +58,18 @@ function showResult(result) {
   );
   output.hidden = false;
   copyBtn.disabled = !currentMnemonic;
+
+  try {
+    const addresses = wasm.derive_addresses(currentMnemonic);
+    addrBitcoin.textContent = addresses.bitcoin;
+    addrEthereum.textContent = addresses.ethereum;
+    addrSolana.textContent = addresses.solana;
+    addrTron.textContent = addresses.tron;
+    addressesEl.hidden = false;
+  } catch (error) {
+    addressesEl.hidden = true;
+    console.error(error);
+  }
 }
 
 async function run(producer) {

@@ -7,10 +7,16 @@
 use anyhow::{bail, Context, Result};
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
+use bip32::{DerivationPath, XPrv};
 use bip39::{Language, Mnemonic};
+use hmac::{Hmac, Mac};
+use k256::elliptic_curve::sec1::ToEncodedPoint;
 use rand::rngs::OsRng;
 use rand::RngCore;
-use sha2::{Digest, Sha256};
+use ripemd::Ripemd160;
+use sha2::{Digest, Sha256, Sha512};
+use sha3::Keccak256;
+use std::str::FromStr;
 
 // Argon2id: 64 MiB, 3 passes, 1 lane. Fixed so outputs are reproducible.
 const ARGON2_M_COST_KIB: u32 = 64 * 1024;
@@ -35,6 +41,34 @@ pub struct HybridSources {
     pub hex: Vec<String>,
     pub base64: Vec<String>,
     pub passphrase: Vec<String>,
+}
+
+/// First-address set for a mnemonic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Addresses {
+    pub bitcoin: String,
+    pub ethereum: String,
+    pub solana: String,
+    pub tron: String,
+}
+
+/// Derive the first address for Bitcoin, EVM, Solana, and TRON.
+pub fn derive_addresses(mnemonic: &str) -> Result<Addresses> {
+    let mnemonic = Mnemonic::parse_in_normalized(Language::English, mnemonic)
+        .context("invalid BIP39 mnemonic")?;
+    let seed = mnemonic.to_seed("");
+
+    let bitcoin = bitcoin_address(&derive_secp(&seed, "m/44'/0'/0'/0/0")?);
+    let ethereum = ethereum_address(&derive_secp(&seed, "m/44'/60'/0'/0/0")?);
+    let tron = tron_address(&derive_secp(&seed, "m/44'/195'/0'/0/0")?);
+    let solana = solana_address(&seed);
+
+    Ok(Addresses {
+        bitcoin,
+        ethereum,
+        solana,
+        tron,
+    })
 }
 
 /// Generate 12 or 24 words directly from OS entropy.
@@ -184,6 +218,95 @@ fn decode_base64(input: &str) -> Result<Vec<u8>> {
         }
     }
     bail!("invalid base64 input")
+}
+
+fn derive_secp(seed: &[u8], path: &str) -> Result<k256::SecretKey> {
+    let path = DerivationPath::from_str(path).context("invalid derivation path")?;
+    let key = XPrv::derive_from_path(seed, &path).context("BIP32 derivation failed")?;
+    let bytes = key.private_key().to_bytes();
+    Ok(k256::SecretKey::from_slice(bytes.as_slice())?)
+}
+
+fn bitcoin_address(secret: &k256::SecretKey) -> String {
+    let public = secret.public_key();
+    let compressed = public.to_encoded_point(true);
+    let sha = Sha256::digest(compressed.as_bytes());
+    let hash = Ripemd160::digest(sha);
+    let mut payload = [0_u8; 21];
+    payload[1..].copy_from_slice(&hash);
+    bs58::encode(payload).with_check().into_string()
+}
+
+fn ethereum_address(secret: &k256::SecretKey) -> String {
+    let public = secret.public_key();
+    let uncompressed = public.to_encoded_point(false);
+    let hash = Keccak256::digest(&uncompressed.as_bytes()[1..]);
+    eip55(&hash[12..])
+}
+
+fn tron_address(secret: &k256::SecretKey) -> String {
+    let public = secret.public_key();
+    let uncompressed = public.to_encoded_point(false);
+    let hash = Keccak256::digest(&uncompressed.as_bytes()[1..]);
+    let mut payload = [0_u8; 21];
+    payload[0] = 0x41;
+    payload[1..].copy_from_slice(&hash[12..]);
+    bs58::encode(payload).with_check().into_string()
+}
+
+fn eip55(address: &[u8]) -> String {
+    let lower = hex::encode(address);
+    let hash = Keccak256::digest(lower.as_bytes());
+    let mut out = String::with_capacity(42);
+    out.push_str("0x");
+    for (index, byte) in lower.bytes().enumerate() {
+        let nibble = (hash[index / 2] >> if index % 2 == 0 { 4 } else { 0 }) & 0x0f;
+        if byte.is_ascii_alphabetic() && nibble >= 8 {
+            out.push((byte as char).to_ascii_uppercase());
+        } else {
+            out.push(byte as char);
+        }
+    }
+    out
+}
+
+struct Slip10Node {
+    key: [u8; 32],
+    chain: [u8; 32],
+}
+
+fn slip10_master(seed: &[u8]) -> Slip10Node {
+    let mut mac = Hmac::<Sha512>::new_from_slice(b"ed25519 seed").expect("HMAC key");
+    mac.update(seed);
+    let out = mac.finalize().into_bytes();
+    let mut key = [0_u8; 32];
+    let mut chain = [0_u8; 32];
+    key.copy_from_slice(&out[..32]);
+    chain.copy_from_slice(&out[32..]);
+    Slip10Node { key, chain }
+}
+
+fn slip10_child(parent: &Slip10Node, index: u32) -> Slip10Node {
+    let mut mac = Hmac::<Sha512>::new_from_slice(&parent.chain).expect("HMAC key");
+    mac.update(&[0_u8]);
+    mac.update(&parent.key);
+    mac.update(&(index | 0x8000_0000).to_be_bytes());
+    let out = mac.finalize().into_bytes();
+    let mut key = [0_u8; 32];
+    let mut chain = [0_u8; 32];
+    key.copy_from_slice(&out[..32]);
+    chain.copy_from_slice(&out[32..]);
+    Slip10Node { key, chain }
+}
+
+fn solana_address(seed: &[u8]) -> String {
+    let node = slip10_master(seed);
+    let node = slip10_child(&node, 44);
+    let node = slip10_child(&node, 501);
+    let node = slip10_child(&node, 0);
+    let node = slip10_child(&node, 0);
+    let key = ed25519_dalek::SigningKey::from_bytes(&node.key);
+    bs58::encode(key.verifying_key().to_bytes()).into_string()
 }
 
 fn mix_os_and_user(os: &[u8], user: &[u8], out_len: usize) -> Vec<u8> {
@@ -450,6 +573,21 @@ mod tests {
         )
         .unwrap();
         assert_ne!(first.mnemonic, second.mnemonic);
+    }
+
+    #[test]
+    fn first_addresses_match_known_vectors() {
+        let addresses = derive_addresses(ZERO_12).unwrap();
+        assert_eq!(addresses.bitcoin, "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA");
+        assert_eq!(
+            addresses.ethereum,
+            "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+        );
+        assert_eq!(
+            addresses.solana,
+            "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        );
+        assert_eq!(addresses.tron, "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH");
     }
 
     #[test]

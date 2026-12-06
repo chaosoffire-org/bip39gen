@@ -217,6 +217,25 @@ const description = 'A small offline BIP39 mnemonic generator.';
           <div id="mnemonic" class="words" data-testid="mnemonic" aria-live="polite"></div>
         </div>
 
+        <div class="addresses" id="addresses" data-testid="addresses" hidden>
+          <div class="address-row">
+            <span>Bitcoin:</span>
+            <code id="addr-bitcoin" data-testid="addr-bitcoin"></code>
+          </div>
+          <div class="address-row">
+            <span>Ethereum (EVM):</span>
+            <code id="addr-ethereum" data-testid="addr-ethereum"></code>
+          </div>
+          <div class="address-row">
+            <span>Solana:</span>
+            <code id="addr-solana" data-testid="addr-solana"></code>
+          </div>
+          <div class="address-row">
+            <span>TRON:</span>
+            <code id="addr-tron" data-testid="addr-tron"></code>
+          </div>
+        </div>
+
         <div class="error" id="error" role="alert" data-testid="error" hidden></div>
       </main>
 
@@ -647,6 +666,33 @@ const description = 'A small offline BIP39 mnemonic generator.';
     font-variant-numeric: tabular-nums;
   }
 
+  .addresses {
+    display: grid;
+    gap: 7px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  .address-row {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+  }
+
+  .address-row span {
+    color: var(--faint);
+    font-size: 11px;
+  }
+
+  .address-row code {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
+
   .error {
     margin-top: 14px;
     color: var(--error);
@@ -698,6 +744,11 @@ const description = 'A small offline BIP39 mnemonic generator.';
     .word::before {
       min-width: 1.9em;
       font-size: 10px;
+    }
+
+    .address-row {
+      grid-template-columns: 1fr;
+      gap: 2px;
     }
   }
 

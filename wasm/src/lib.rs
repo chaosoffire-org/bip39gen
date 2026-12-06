@@ -65,6 +65,33 @@ pub fn rng_with_sources(
     ))
 }
 
+#[derive(Serialize)]
+struct AddressResponse {
+    bitcoin: String,
+    ethereum: String,
+    solana: String,
+    tron: String,
+}
+
+impl From<bip39gen::Addresses> for AddressResponse {
+    fn from(addresses: bip39gen::Addresses) -> Self {
+        Self {
+            bitcoin: addresses.bitcoin,
+            ethereum: addresses.ethereum,
+            solana: addresses.solana,
+            tron: addresses.tron,
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub fn derive_addresses(mnemonic: &str) -> Result<JsValue, JsError> {
+    let addresses =
+        bip39gen::derive_addresses(mnemonic).map_err(|error| JsError::new(&error.to_string()))?;
+    serde_wasm_bindgen::to_value(&AddressResponse::from(addresses))
+        .map_err(|error| JsError::new(&error.to_string()))
+}
+
 #[wasm_bindgen]
 pub fn from_hex(hex: &str) -> Result<JsValue, JsError> {
     to_js(bip39gen::from_hex(hex))
