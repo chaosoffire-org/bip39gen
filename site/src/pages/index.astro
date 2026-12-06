@@ -1,8 +1,6 @@
 ---
-const title = 'bip39gen — random, hybrid, advanced';
-const description =
-  'Client-side BIP39 generator. OS randomness mixed with your mouse movement, an optional Argon2id passphrase, and advanced raw-entropy modes.';
-const base = import.meta.env.BASE_URL;
+const title = 'BIP39 Generator';
+const description = 'A small offline BIP39 mnemonic generator.';
 ---
 
 <!doctype html>
@@ -11,391 +9,226 @@ const base = import.meta.env.BASE_URL;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#070a0f" />
+    <meta name="theme-color" content="#fbfaf7" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070a0f'/%3E%3Ctext x='32' y='41' font-family='monospace' font-size='19' fill='%235eead4' text-anchor='middle'%3EB39%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23fbfaf7'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' fill='%231f5a45' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E"
     />
     <title>{title}</title>
   </head>
   <body>
-    <div class="page">
-      <header class="topbar">
-        <a class="brand" href={base} aria-label="bip39gen home">
-          <span class="brand-mark" aria-hidden="true">B39</span>
-          <span class="brand-text">
-            <strong>bip39gen</strong>
-            <small>deterministic &amp; random mnemonics</small>
-          </span>
-        </a>
-        <div
+    <div class="wrap">
+      <header class="head">
+        <h1>BIP39 Generator</h1>
+        <span
           class="status"
           id="wasm-status"
           data-state="loading"
           data-testid="wasm-status"
           role="status"
-          aria-live="polite"
         >
-          <span class="dot" aria-hidden="true"></span>
-          <span class="status-text">loading wasm…</span>
-        </div>
+          loading…
+        </span>
       </header>
 
-      <main>
-        <section class="hero">
-          <p class="eyebrow">12 / 24 words · client-side · wasm</p>
-          <h1>Generate a mnemonic.<br /><span>Know exactly how.</span></h1>
-          <p class="lede">
-            OS randomness, mixed with your mouse movement. Add a passphrase in Hybrid mode.
-            Raw and passphrase-only modes live behind Advanced.
-          </p>
-        </section>
+      <p class="intro">Generate a 12- or 24-word mnemonic. Everything runs in your browser.</p>
 
-        <section class="card" aria-label="BIP39 generator">
-          <div class="entropy" id="entropy-block">
-            <div class="entropy-head">
-              <div class="entropy-title">
-                <span class="label">Entropy pool</span>
-                <span class="entropy-status" id="entropy-status" data-testid="entropy-status">
-                  0 / 64 samples
-                </span>
+      <main class="card">
+        <div class="basic-row">
+          <div class="segmented" data-role="words" role="group" aria-label="Word count">
+            <button type="button" data-words="12" aria-pressed="true">12 words</button>
+            <button type="button" data-words="24" aria-pressed="false">24 words</button>
+          </div>
+          <label class="advanced-toggle">
+            <input type="checkbox" id="advanced-toggle" data-testid="advanced-toggle" />
+            Advanced
+            <span class="mark" aria-hidden="true">!</span>
+          </label>
+        </div>
+
+        <div class="warning" id="advanced-warning" data-testid="advanced-warning" hidden>
+          Advanced. Do not use these unless you know what you are doing.
+        </div>
+
+        <div class="advanced" id="advanced-panel" hidden>
+          <div class="segmented mode" data-role="mode" role="group" aria-label="Mode">
+            <button type="button" data-mode="rng" aria-pressed="true" data-testid="mode-rng">
+              RNG
+            </button>
+            <button type="button" data-mode="det" aria-pressed="false" data-testid="mode-det">
+              Deterministic
+            </button>
+          </div>
+
+          <div data-mode-panel="rng">
+            <label class="check">
+              <input type="checkbox" checked disabled />
+              OS RNG <span class="muted">always on</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="use-mouse" data-testid="use-mouse" checked />
+              Mouse movement <span class="muted">optional</span>
+            </label>
+            <div class="pad" id="mouse-pad-wrap">
+              <canvas id="entropy-pad" data-testid="entropy-pad"></canvas>
+              <div class="pad-info">
+                <span id="entropy-status" data-testid="entropy-status">0 samples</span>
+                <button type="button" class="link" id="entropy-reset" data-testid="entropy-reset">
+                  Reset
+                </button>
               </div>
-              <button class="ghost small" type="button" id="entropy-reset" data-testid="entropy-reset">
-                Reset
-              </button>
             </div>
-            <div class="pad-wrap">
-              <canvas
-                id="entropy-pad"
-                data-testid="entropy-pad"
-                aria-label="Move your mouse or finger here to add user entropy"
-              ></canvas>
-              <div class="pad-hint" id="pad-hint">move your mouse / swipe here</div>
-            </div>
-            <div class="entropy-bar" aria-hidden="true"><span id="entropy-fill"></span></div>
-            <p class="hint">
-              OS RNG is always included. Mouse samples are hashed with SHA-256 and mixed in;
-              more movement adds more user entropy.
+
+            <label class="check">
+              <input type="checkbox" id="use-hex" data-testid="use-hex" />
+              HEX
+            </label>
+            <textarea
+              id="rng-hex"
+              data-testid="rng-hex"
+              rows="2"
+              spellcheck="false"
+              placeholder="hex bytes"
+              hidden
+            ></textarea>
+
+            <label class="check">
+              <input type="checkbox" id="use-base64" data-testid="use-base64" />
+              Base64
+            </label>
+            <textarea
+              id="rng-base64"
+              data-testid="rng-base64"
+              rows="2"
+              spellcheck="false"
+              placeholder="base64 bytes"
+              hidden
+            ></textarea>
+
+            <label class="check">
+              <input type="checkbox" id="use-passphrase" data-testid="use-passphrase" />
+              Passphrase
+            </label>
+            <input
+              id="rng-passphrase"
+              data-testid="rng-passphrase"
+              type="password"
+              autocomplete="off"
+              placeholder="passphrase"
+              hidden
+            />
+          </div>
+
+          <div data-mode-panel="det" hidden>
+            <p class="warning" data-testid="det-warning">
+              Deterministic. Anyone who knows these inputs can reproduce the mnemonic.
             </p>
-          </div>
-
-          <div class="tabs" role="tablist" aria-label="Generation mode">
-            <button
-              class="tab"
-              id="tab-random"
-              role="tab"
-              aria-selected="true"
-              aria-controls="panel-random"
-              data-mode="random"
-              data-testid="tab-random"
-            >
-              Random
-            </button>
-            <button
-              class="tab"
-              id="tab-hybrid"
-              role="tab"
-              aria-selected="false"
-              aria-controls="panel-hybrid"
-              data-mode="hybrid"
-              tabindex="-1"
-              data-testid="tab-hybrid"
-            >
-              Hybrid
-            </button>
-            <button
-              class="tab tab-advanced"
-              id="tab-advanced"
-              role="tab"
-              aria-selected="false"
-              aria-controls="panel-advanced"
-              data-mode="advanced"
-              tabindex="-1"
-              data-testid="tab-advanced"
-            >
-              Advanced <span class="tab-badge" aria-hidden="true">!</span>
-            </button>
-          </div>
-
-          <div class="panels">
-            <div
-              class="panel"
-              id="panel-random"
-              role="tabpanel"
-              aria-labelledby="tab-random"
-              data-panel="random"
-            >
-              <div class="panel-head">
-                <h2>Random</h2>
-                <p>OS entropy plus mouse entropy. No passphrase.</p>
-              </div>
-              <div class="segmented" data-role="words" role="group" aria-label="Word count">
-                <button type="button" data-words="12" aria-pressed="true">12 words</button>
-                <button type="button" data-words="24" aria-pressed="false">24 words</button>
-              </div>
-              <button
-                class="primary"
-                type="button"
-                id="generate-random"
-                data-generate="random"
-                data-testid="generate-random"
-                disabled
-              >
-                Generate mnemonic <span aria-hidden="true">→</span>
-              </button>
-              <div class="note">
-                <strong>OS RNG is always used.</strong> Mouse entropy is an extra source;
-                it does not replace the OS RNG.
-              </div>
-            </div>
-
-            <div
-              class="panel"
-              id="panel-hybrid"
-              role="tabpanel"
-              aria-labelledby="tab-hybrid"
-              data-panel="hybrid"
-              hidden
-            >
-              <div class="panel-head">
-                <h2>Hybrid</h2>
-                <p>OS + mouse entropy, plus a passphrase, combined with Argon2id.</p>
-              </div>
-              <label class="field" for="input-hybrid-passphrase">
-                <span>Passphrase</span>
-                <div class="input-row">
-                  <input
-                    id="input-hybrid-passphrase"
-                    data-testid="input-hybrid-passphrase"
-                    type="password"
-                    autocomplete="off"
-                    placeholder="Your passphrase"
-                  />
-                  <button class="ghost small" type="button" id="toggle-hybrid-passphrase">
-                    Show
-                  </button>
-                </div>
+            <div class="radios" role="radiogroup" aria-label="Deterministic source">
+              <label>
+                <input
+                  type="radio"
+                  name="det"
+                  value="base64"
+                  data-testid="det-base64"
+                  checked
+                />
+                Base64
               </label>
-              <div class="segmented" data-role="words" role="group" aria-label="Word count">
-                <button type="button" data-words="12" aria-pressed="true">12 words</button>
-                <button type="button" data-words="24" aria-pressed="false">24 words</button>
-              </div>
-              <div class="note">
-                <strong>Non-standard Argon2id mode.</strong> Keep the passphrase; standard
-                wallets cannot recover this without the same tool and parameters.
-              </div>
-              <button
-                class="primary"
-                type="button"
-                id="generate-hybrid"
-                data-generate="hybrid"
-                data-testid="generate-hybrid"
-                disabled
-              >
-                Generate hybrid mnemonic <span aria-hidden="true">→</span>
-              </button>
-            </div>
-
-            <div
-              class="panel"
-              id="panel-advanced"
-              role="tabpanel"
-              aria-labelledby="tab-advanced"
-              data-panel="advanced"
-              hidden
-            >
-              <div class="advanced-warning" data-testid="advanced-warning" role="note">
-                <strong>Advanced modes.</strong> Only choose these if you know exactly what you
-                are doing. Hex/base64 bytes are used directly as BIP39 entropy; passphrase mode
-                uses Argon2id. Standard wallets may not recover them.
-              </div>
-              <label class="check ack">
-                <input type="checkbox" id="advanced-ack" data-testid="advanced-ack" />
-                I understand the risks of the advanced modes.
+              <label>
+                <input type="radio" name="det" value="hex" data-testid="det-hex" />
+                HEX
               </label>
+              <label>
+                <input
+                  type="radio"
+                  name="det"
+                  value="passphrase"
+                  data-testid="det-passphrase"
+                />
+                Passphrase
+              </label>
+              <label>
+                <input type="radio" name="det" value="hybrid" data-testid="det-hybrid" />
+                Hybrid
+              </label>
+            </div>
 
-              <div class="segmented" data-role="advanced" role="group" aria-label="Advanced mode">
-                <button type="button" data-advanced="hex" aria-pressed="true" data-testid="advanced-hex">
-                  From hex
-                </button>
-                <button
-                  type="button"
-                  data-advanced="base64"
-                  aria-pressed="false"
-                  data-testid="advanced-base64"
-                >
-                  From base64
-                </button>
-                <button
-                  type="button"
-                  data-advanced="passphrase"
-                  aria-pressed="false"
-                  data-testid="advanced-passphrase"
-                >
-                  From passphrase
-                </button>
-              </div>
-
-              <div data-advanced-panel="hex">
-                <label class="field" for="input-hex">
-                  <span>Hex entropy</span>
-                  <textarea
-                    id="input-hex"
-                    data-testid="input-hex"
-                    rows="3"
-                    spellcheck="false"
-                    autocomplete="off"
-                    placeholder="32 or 64 hex characters"
-                  ></textarea>
-                </label>
-                <p class="hint">
-                  16 bytes → 12 words · 32 bytes → 24 words · 32 hex chars = 16 bytes. No KDF.
-                </p>
-                <button
-                  class="primary"
-                  type="button"
-                  id="generate-hex"
-                  data-generate="from-hex"
-                  data-testid="generate-hex"
-                  disabled
-                >
-                  Derive from hex <span aria-hidden="true">→</span>
-                </button>
-              </div>
-
-              <div data-advanced-panel="base64" hidden>
-                <label class="field" for="input-base64">
-                  <span>Base64 entropy</span>
-                  <textarea
-                    id="input-base64"
-                    data-testid="input-base64"
-                    rows="3"
-                    spellcheck="false"
-                    autocomplete="off"
-                    placeholder="16 or 32 bytes in standard / URL-safe base64"
-                  ></textarea>
-                </label>
-                <p class="hint">
-                  Padded and unpadded base64 accepted. 24 chars → 16 bytes · 44 chars → 32 bytes.
-                  No KDF.
-                </p>
-                <button
-                  class="primary"
-                  type="button"
-                  id="generate-base64"
-                  data-generate="from-base64"
-                  data-testid="generate-base64"
-                  disabled
-                >
-                  Derive from base64 <span aria-hidden="true">→</span>
-                </button>
-              </div>
-
-              <div data-advanced-panel="passphrase" hidden>
-                <label class="field" for="input-advanced-passphrase">
-                  <span>Passphrase</span>
-                  <div class="input-row">
-                    <input
-                      id="input-advanced-passphrase"
-                      data-testid="input-advanced-passphrase"
-                      type="password"
-                      autocomplete="off"
-                      placeholder="Any UTF-8 string"
-                    />
-                    <button class="ghost small" type="button" id="toggle-advanced-passphrase">
-                      Show
-                    </button>
-                  </div>
-                </label>
-                <div class="segmented" data-role="words" role="group" aria-label="Word count">
-                  <button type="button" data-words="12" aria-pressed="true">12 words</button>
-                  <button type="button" data-words="24" aria-pressed="false">24 words</button>
-                </div>
-                <p class="hint">
-                  Argon2id with salt = SHA-256(passphrase). A weak passphrase remains weak.
-                </p>
-                <button
-                  class="primary"
-                  type="button"
-                  id="generate-passphrase"
-                  data-generate="from-passphrase"
-                  data-testid="generate-passphrase"
-                  disabled
-                >
-                  Derive from passphrase <span aria-hidden="true">→</span>
-                </button>
-              </div>
+            <textarea
+              id="det-base64-input"
+              data-testid="det-base64-input"
+              rows="2"
+              spellcheck="false"
+              placeholder="base64 (16 or 32 bytes)"
+            ></textarea>
+            <textarea
+              id="det-hex-input"
+              data-testid="det-hex-input"
+              rows="2"
+              spellcheck="false"
+              placeholder="hex (16 or 32 bytes)"
+              hidden
+            ></textarea>
+            <input
+              id="det-passphrase-input"
+              data-testid="det-passphrase-input"
+              type="password"
+              autocomplete="off"
+              placeholder="passphrase"
+              hidden
+            />
+            <div class="hybrid" id="det-hybrid-fields" hidden>
+              <textarea
+                id="det-hybrid-base64"
+                data-testid="det-hybrid-base64"
+                rows="2"
+                spellcheck="false"
+                placeholder="Base64"
+              ></textarea>
+              <textarea
+                id="det-hybrid-hex"
+                data-testid="det-hybrid-hex"
+                rows="2"
+                spellcheck="false"
+                placeholder="HEX"
+              ></textarea>
+              <input
+                id="det-hybrid-passphrase"
+                data-testid="det-hybrid-passphrase"
+                type="password"
+                autocomplete="off"
+                placeholder="Passphrase"
+              />
             </div>
           </div>
+        </div>
 
-          <div class="output" id="output" hidden>
-            <div class="output-head">
-              <span class="label">Mnemonic</span>
-              <span class="badge" id="word-count-badge"></span>
-              <button class="ghost" type="button" id="copy" data-testid="copy" disabled>
-                Copy
-              </button>
-            </div>
-            <code id="mnemonic" data-testid="mnemonic" aria-live="polite" aria-atomic="true"></code>
-            <details class="tech" id="tech" hidden>
-              <summary>Technical details</summary>
-              <div class="meta-grid">
-                <div><span>input_hex</span><code id="meta-input" data-testid="meta-input"></code></div>
-                <div><span>salt_hex</span><code id="meta-salt" data-testid="meta-salt"></code></div>
-              </div>
-              <p class="hint">
-                Argon2id modes are reproducible with the same tool, inputs, and parameters.
-              </p>
-            </details>
-          </div>
+        <button type="button" class="primary" id="generate" data-testid="generate" disabled>
+          Generate
+        </button>
 
-          <div class="error" id="error" role="alert" data-testid="error" hidden></div>
-          <div class="busy" id="busy" hidden>
-            <span class="spinner" aria-hidden="true"></span> Deriving…
+        <div class="output" id="output" hidden>
+          <div class="output-head">
+            <span>Mnemonic</span>
+            <button type="button" class="link" id="copy" data-testid="copy" disabled>
+              Copy
+            </button>
           </div>
-        </section>
+          <code id="mnemonic" data-testid="mnemonic" aria-live="polite"></code>
+        </div>
 
-        <section class="notes">
-          <div class="note">
-            <strong>Not audited.</strong> This page runs entirely in your browser and sends
-            nothing over the network after loading. Never use a website-generated mnemonic for
-            real funds without independent verification.
-          </div>
-          <details class="under">
-            <summary>How it works</summary>
-            <ul>
-              <li>
-                <strong>Random</strong> — 32 bytes from the OS RNG plus a SHA-256 digest of
-                mouse samples, mixed with SHA-256 → 16/32 bytes → BIP39.
-              </li>
-              <li>
-                <strong>Hybrid</strong> — the mixed random seed plus a passphrase → Argon2id
-                (m=64 MiB, t=3, p=1; salt = SHA-256(input)) → BIP39.
-              </li>
-              <li>
-                <strong>Advanced</strong> — raw hex/base64 (no KDF), or passphrase-only
-                Argon2id.
-              </li>
-              <li>
-                <strong>Mouse entropy</strong> — pointer samples are hashed and mixed in; the
-                OS RNG is always included.
-              </li>
-            </ul>
-          </details>
-          <p class="credit">
-            Mouse entropy inspired by
-            <a
-              href="https://www.bitaddress.org/bitaddress.org-v3.3.0-SHA256-dec17c07685e1870960903d8f58090475b25af946fe95a734f88408cef4aa194.html"
-              target="_blank"
-              rel="noreferrer">bitaddress.org</a
-            >.
-          </p>
-        </section>
+        <div class="error" id="error" role="alert" data-testid="error" hidden></div>
       </main>
 
-      <footer class="footer">
-        <span>bip39gen · WASM · MIT</span>
-        <span>local only · no telemetry</span>
+      <footer class="foot">
+        <p>Not audited. Use at your own risk.</p>
+        <p>
+          Mouse entropy inspired by
+          <a
+            href="https://www.bitaddress.org/bitaddress.org-v3.3.0-SHA256-dec17c07685e1870960903d8f58090475b25af946fe95a734f88408cef4aa194.html"
+            target="_blank"
+            rel="noreferrer">bitaddress.org</a
+          >.
+        </p>
       </footer>
     </div>
     <script is:inline src="app.js" type="module"></script>
@@ -404,19 +237,19 @@ const base = import.meta.env.BASE_URL;
 
 <style>
   :root {
-    color-scheme: dark;
-    --bg: #070a0f;
-    --border: rgba(148, 163, 184, 0.16);
-    --border-strong: rgba(94, 234, 212, 0.35);
-    --text: #e7eef7;
-    --muted: #93a4b8;
-    --faint: #5b6b7f;
-    --accent: #5eead4;
-    --accent-2: #86efac;
-    --warn: #fbbf24;
-    --danger: #fb7185;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --paper: #fbfaf7;
+    --ink: #1f1d1a;
+    --muted: #6f6a61;
+    --line: #ddd7cb;
+    --line-strong: #c9c1b2;
+    --accent: #1f5a45;
+    --accent-soft: #e8f0eb;
+    --warn: #8a5a00;
+    --warn-bg: #fbf3e2;
+    --error: #a13d2d;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   }
 
   * {
@@ -427,447 +260,260 @@ const base = import.meta.env.BASE_URL;
     display: none !important;
   }
 
-  html {
-    scroll-behavior: smooth;
-  }
-
   body {
     margin: 0;
-    min-height: 100vh;
+    background: var(--paper);
+    color: var(--ink);
     font-family: var(--sans);
-    color: var(--text);
-    background:
-      radial-gradient(900px 500px at 15% -10%, rgba(94, 234, 212, 0.12), transparent 60%),
-      radial-gradient(700px 420px at 90% 8%, rgba(167, 139, 250, 0.08), transparent 62%),
-      var(--bg);
-    -webkit-font-smoothing: antialiased;
+    font-size: 15px;
+    line-height: 1.55;
   }
 
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image:
-      linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
-    background-size: 56px 56px;
-    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 72%);
-  }
-
-  .page {
-    position: relative;
-    width: 100%;
-    max-width: 1040px;
+  .wrap {
+    max-width: 720px;
     margin: 0 auto;
-    padding: 32px 24px 72px;
+    padding: 48px 20px 40px;
   }
 
-  .topbar {
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .status {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .status[data-state="ready"] {
+    color: var(--accent);
+  }
+
+  .status[data-state="error"] {
+    color: var(--error);
+  }
+
+  .intro {
+    margin: 14px 0 22px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .card {
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  }
+
+  .basic-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 8px 0 40px;
+    flex-wrap: wrap;
   }
 
-  .brand {
+  .segmented {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+  }
+
+  .segmented button {
+    appearance: none;
+    padding: 8px 13px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .segmented button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .advanced-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .brand-mark {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    background: linear-gradient(145deg, rgba(94, 234, 212, 0.14), rgba(94, 234, 212, 0.02));
-    box-shadow: 0 0 24px rgba(94, 234, 212, 0.08);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 12px;
-    letter-spacing: 0.08em;
-  }
-
-  .brand-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .brand-text strong {
-    font-size: 16px;
-    letter-spacing: -0.01em;
-  }
-
-  .brand-text small {
+    gap: 7px;
     color: var(--muted);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .advanced-toggle input {
+    accent-color: var(--accent);
+  }
+
+  .mark {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    color: var(--warn);
     font-family: var(--mono);
     font-size: 10px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
   }
 
-  .status {
-    display: inline-flex;
+  .warning {
+    margin: 14px 0 0;
+    padding: 9px 11px;
+    border-left: 3px solid var(--warn);
+    background: var(--warn-bg);
+    color: var(--warn);
+    font-size: 12.5px;
+  }
+
+  .advanced {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .mode {
+    margin-bottom: 14px;
+  }
+
+  .check {
+    display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: rgba(13, 18, 26, 0.7);
+    margin: 10px 0;
+    color: var(--ink);
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+
+  .check input {
+    accent-color: var(--accent);
+  }
+
+  .muted {
     color: var(--muted);
+    font-size: 12px;
+  }
+
+  input[type="text"],
+  input[type="password"],
+  textarea {
+    width: 100%;
+    margin: 4px 0 12px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
     font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 12.5px;
   }
 
-  .status .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--warn);
-    box-shadow: 0 0 10px var(--warn);
+  textarea {
+    min-height: 58px;
+    resize: vertical;
   }
 
-  .status[data-state="ready"] .dot {
-    background: var(--accent);
-    box-shadow: 0 0 12px var(--accent);
+  input:focus,
+  textarea:focus,
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
-  .status[data-state="error"] .dot {
-    background: var(--danger);
-    box-shadow: 0 0 12px var(--danger);
-  }
-
-  .hero {
-    max-width: 760px;
-    padding: 24px 0 36px;
-  }
-
-  .eyebrow {
-    margin: 0 0 18px;
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-  }
-
-  .hero h1 {
-    margin: 0;
-    font-size: clamp(2.2rem, 6vw, 4.2rem);
-    font-weight: 650;
-    letter-spacing: -0.055em;
-    line-height: 1.02;
-  }
-
-  .hero h1 span {
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    background-clip: text;
-    color: transparent;
-    -webkit-background-clip: text;
-  }
-
-  .lede {
-    max-width: 620px;
-    margin: 20px 0 0;
-    color: var(--muted);
-    font-size: 16px;
-    line-height: 1.7;
-  }
-
-  .card {
-    padding: 18px;
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    background: linear-gradient(180deg, rgba(17, 25, 38, 0.9), rgba(10, 15, 23, 0.92));
-    box-shadow:
-      0 30px 80px rgba(0, 0, 0, 0.35),
-      inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    backdrop-filter: blur(16px);
-  }
-
-  .entropy {
-    margin-bottom: 16px;
-    padding: 14px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: rgba(5, 9, 14, 0.45);
-  }
-
-  .entropy-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 10px;
-  }
-
-  .entropy-title {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .entropy-status {
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .entropy-status[data-state="ready"] {
-    color: var(--accent-2);
-  }
-
-  .pad-wrap {
-    position: relative;
+  .pad {
+    margin: 8px 0 12px;
   }
 
   #entropy-pad {
     display: block;
     width: 100%;
-    height: 148px;
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    background: #070b11;
+    height: 120px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fcfbf8;
     cursor: crosshair;
     touch-action: none;
   }
 
-  .pad-hint {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    color: var(--faint);
+  .pad-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+    color: var(--muted);
     font-family: var(--mono);
     font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    pointer-events: none;
-    transition: opacity 0.2s;
   }
 
-  .pad-hint.is-hidden {
-    opacity: 0;
-  }
-
-  .entropy-bar {
-    height: 3px;
-    margin: 10px 0 0;
-    border-radius: 99px;
-    background: rgba(148, 163, 184, 0.12);
-    overflow: hidden;
-  }
-
-  .entropy-bar span {
-    display: block;
-    width: 0;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    transition: width 0.2s;
-  }
-
-  .tabs {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    padding: 6px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: rgba(148, 163, 184, 0.045);
-  }
-
-  .tab {
+  .link {
     appearance: none;
-    padding: 11px 8px;
+    padding: 0;
     border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-    font-family: var(--sans);
-    font-size: 13px;
-    font-weight: 560;
-    transition: background 0.18s, color 0.18s, box-shadow 0.18s;
-  }
-
-  .tab:hover {
-    background: rgba(148, 163, 184, 0.07);
-    color: var(--text);
-  }
-
-  .tab[aria-selected="true"] {
-    background: rgba(94, 234, 212, 0.1);
-    box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.22);
+    background: none;
     color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
   }
 
-  .tab-advanced[aria-selected="true"] {
-    background: rgba(251, 191, 36, 0.08);
-    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.22);
-    color: var(--warn);
-  }
-
-  .tab-badge {
-    display: inline-grid;
-    place-items: center;
-    width: 15px;
-    height: 15px;
-    margin-left: 5px;
-    border: 1px solid rgba(251, 191, 36, 0.35);
-    border-radius: 50%;
-    color: var(--warn);
-    font-family: var(--mono);
-    font-size: 9px;
-  }
-
-  .panels {
-    padding: 24px 8px 8px;
-  }
-
-  [data-panel][hidden] {
-    display: none;
-  }
-
-  .panel {
-    animation: rise 0.24s ease both;
-  }
-
-  @keyframes rise {
-    from {
-      transform: translateY(5px);
-    }
-    to {
-      transform: none;
-    }
-  }
-
-  .panel-head h2 {
-    margin: 0;
-    font-size: 18px;
-    letter-spacing: -0.02em;
-  }
-
-  .panel-head p {
-    margin: 6px 0 0;
-    color: var(--muted);
-    font-size: 13.5px;
-    line-height: 1.6;
-  }
-
-  .field {
+  .radios {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 18px;
-  }
-
-  .field > span {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-
-  textarea,
-  input[type="text"],
-  input[type="password"] {
-    width: 100%;
-    padding: 13px 14px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: rgba(5, 9, 14, 0.7);
-    color: var(--text);
-    font-family: var(--mono);
-    font-size: 13px;
-    line-height: 1.6;
-    transition: border-color 0.18s, box-shadow 0.18s;
-  }
-
-  textarea {
-    min-height: 88px;
-    resize: vertical;
-  }
-
-  textarea:focus,
-  input:focus {
-    outline: none;
-    border-color: rgba(94, 234, 212, 0.45);
-    box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.1);
-  }
-
-  .input-row {
-    display: flex;
-    gap: 8px;
-  }
-
-  .input-row input {
-    flex: 1;
-  }
-
-  .segmented {
-    display: inline-flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 18px;
-    padding: 4px;
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    background: rgba(148, 163, 184, 0.04);
+    gap: 10px 18px;
+    margin: 12px 0 14px;
   }
 
-  .segmented button {
-    appearance: none;
-    padding: 8px 14px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
+  .radios label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
     cursor: pointer;
-    font-family: var(--mono);
-    font-size: 11px;
   }
 
-  .segmented button[aria-pressed="true"] {
-    background: rgba(94, 234, 212, 0.12);
-    box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.2);
-    color: var(--accent);
+  .radios input {
+    accent-color: var(--accent);
+  }
+
+  .hybrid {
+    display: grid;
+    gap: 8px;
   }
 
   .primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 20px;
-    padding: 12px 18px;
+    display: block;
+    width: 100%;
+    margin-top: 16px;
+    padding: 11px 14px;
     border: 0;
-    border-radius: 12px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 10px 30px rgba(94, 234, 212, 0.16);
-    color: #04120e;
-    cursor: pointer;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
     font-family: var(--sans);
-    font-size: 13.5px;
-    font-weight: 700;
-    transition: transform 0.16s, box-shadow 0.16s, opacity 0.16s;
-  }
-
-  .primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 14px 36px rgba(94, 234, 212, 0.24);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .primary:disabled {
@@ -875,367 +521,71 @@ const base = import.meta.env.BASE_URL;
     cursor: not-allowed;
   }
 
-  .primary span {
-    font-family: var(--mono);
-  }
-
-  .ghost {
-    appearance: none;
-    padding: 7px 11px;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    background: rgba(148, 163, 184, 0.05);
-    color: var(--text);
-    cursor: pointer;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
-  .ghost:hover {
-    border-color: var(--border-strong);
-    color: var(--accent);
-  }
-
-  .ghost.small {
-    padding: 0 11px;
-    font-size: 10px;
-  }
-
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-top: 16px;
-    color: var(--muted);
-    font-size: 12.5px;
-  }
-
-  .check input {
-    width: 15px;
-    height: 15px;
-    accent-color: var(--accent);
-  }
-
-  .ack {
-    align-items: flex-start;
-    padding: 11px 12px;
-    border: 1px solid rgba(251, 191, 36, 0.2);
-    border-radius: 10px;
-    background: rgba(251, 191, 36, 0.04);
-    color: #e9d5a1;
-    line-height: 1.5;
-  }
-
-  .ack input {
-    margin-top: 2px;
-    accent-color: var(--warn);
-  }
-
-  .advanced-warning {
-    margin-top: 4px;
-    padding: 12px 14px;
-    border: 1px solid rgba(251, 191, 36, 0.24);
-    border-radius: 11px;
-    background: rgba(251, 191, 36, 0.06);
-    color: #e9d5a1;
-    font-size: 12.5px;
-    line-height: 1.65;
-  }
-
-  .advanced-warning strong {
-    color: var(--warn);
-  }
-
-  .note {
-    margin-top: 18px;
-    padding: 11px 13px;
-    border-left: 2px solid var(--warn);
-    border-radius: 0 9px 9px 0;
-    background: rgba(251, 191, 36, 0.06);
-    color: #e9d5a1;
-    font-size: 12.5px;
-    line-height: 1.6;
-  }
-
-  .note strong {
-    color: var(--warn);
-  }
-
-  .hint {
-    margin: 8px 0 0;
-    color: var(--faint);
-    font-size: 11.5px;
-    line-height: 1.6;
-  }
-
   .output {
-    margin-top: 22px;
-    padding: 16px;
-    border: 1px dashed rgba(94, 234, 212, 0.28);
-    border-radius: 16px;
-    background: rgba(5, 9, 14, 0.62);
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
   }
 
   .output-head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .label {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-
-  .badge {
-    padding: 3px 8px;
-    border: 1px solid rgba(94, 234, 212, 0.16);
-    border-radius: 999px;
-    background: rgba(94, 234, 212, 0.08);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 10px;
-  }
-
-  .output-head .ghost {
-    margin-left: auto;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   #mnemonic {
     display: block;
-    color: #d9f7ee;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fcfbf8;
     font-family: var(--mono);
-    font-size: clamp(14px, 2.1vw, 17px);
-    letter-spacing: 0.01em;
+    font-size: 14px;
     line-height: 1.9;
-    overflow-wrap: anywhere;
-    word-spacing: 0.1em;
-  }
-
-  .tech {
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
-  }
-
-  .tech summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .meta-grid {
-    display: grid;
-    gap: 10px;
-    margin-top: 10px;
-  }
-
-  .meta-grid > div {
-    display: grid;
-    gap: 4px;
-  }
-
-  .meta-grid span {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 9.5px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-
-  .meta-grid code {
-    color: #b9c7d8;
-    font-family: var(--mono);
-    font-size: 11px;
     overflow-wrap: anywhere;
   }
 
   .error {
-    margin-top: 18px;
-    padding: 12px 14px;
-    border: 1px solid rgba(251, 113, 133, 0.3);
-    border-radius: 12px;
-    background: rgba(251, 113, 133, 0.08);
-    color: #ffd4da;
+    margin-top: 14px;
+    color: var(--error);
     font-size: 12.5px;
+  }
+
+  .foot {
+    margin-top: 28px;
+    color: var(--muted);
+    font-size: 11.5px;
     line-height: 1.6;
   }
 
-  .busy {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-top: 16px;
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+  .foot p {
+    margin: 2px 0;
   }
 
-  .spinner {
-    width: 13px;
-    height: 13px;
-    border: 2px solid rgba(94, 234, 212, 0.2);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .notes {
-    display: grid;
-    gap: 16px;
-    margin-top: 26px;
-  }
-
-  .under {
-    padding: 14px 16px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: rgba(13, 18, 26, 0.55);
-  }
-
-  .under summary {
-    cursor: pointer;
-    color: var(--text);
-    font-size: 13px;
-  }
-
-  .under p,
-  .under li {
+  .foot a {
     color: var(--muted);
-    font-size: 12px;
-    line-height: 1.7;
   }
 
-  .under code {
-    color: #b9c7d8;
-    font-family: var(--mono);
-    font-size: 11px;
-  }
-
-  .credit {
-    margin: 0;
-    color: var(--faint);
-    font-size: 11.5px;
-  }
-
-  .credit a {
-    color: var(--muted);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .credit a:hover {
-    color: var(--accent);
-  }
-
-  .footer {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    margin-top: 44px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  @media (max-width: 680px) {
-    .page {
-      padding: 22px 14px 56px;
+  @media (max-width: 520px) {
+    .wrap {
+      padding: 28px 14px;
     }
 
-    .topbar {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 14px;
-      padding-bottom: 28px;
-    }
-
-    .hero {
-      padding-bottom: 26px;
-    }
-
-    .hero h1 {
-      font-size: clamp(2rem, 11vw, 3.2rem);
+    h1 {
+      font-size: 24px;
     }
 
     .card {
-      padding: 12px;
-      border-radius: 16px;
-    }
-
-    .entropy {
-      padding: 11px;
-    }
-
-    #entropy-pad {
-      height: 124px;
-    }
-
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      overflow: visible;
-    }
-
-    .tab {
-      flex: 1 1 30%;
-      min-width: 0;
-      padding: 10px 6px;
-      font-size: 12px;
-      white-space: nowrap;
-    }
-
-    .panels {
-      padding: 20px 4px 4px;
-    }
-
-    .segmented {
-      display: flex;
-    }
-
-    .segmented button {
-      flex: 1 1 auto;
-    }
-
-    .footer {
-      flex-direction: column;
-      gap: 8px;
+      padding: 15px;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.001ms !important;
+    * {
       scroll-behavior: auto !important;
-      transition-duration: 0.001ms !important;
     }
   }
 </style>

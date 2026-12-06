@@ -1,37 +1,26 @@
 const byId = (id) => document.getElementById(id);
 
 const statusEl = byId("wasm-status");
-const statusText = statusEl.querySelector(".status-text");
+const advancedToggle = byId("advanced-toggle");
+const advancedPanel = byId("advanced-panel");
+const advancedWarning = byId("advanced-warning");
+const generateBtn = byId("generate");
 const output = byId("output");
 const mnemonicEl = byId("mnemonic");
-const wordBadge = byId("word-count-badge");
-const errorEl = byId("error");
-const busyEl = byId("busy");
-const techEl = byId("tech");
-const metaInput = byId("meta-input");
-const metaSalt = byId("meta-salt");
 const copyBtn = byId("copy");
+const errorEl = byId("error");
 
 let wasm = null;
 let currentMnemonic = "";
 
 function setStatus(state, text) {
   statusEl.dataset.state = state;
-  statusText.textContent = text;
-}
-
-function updateButtons() {
-  const busy = !busyEl.hidden;
-  const advancedAck = byId("advanced-ack");
-  for (const button of document.querySelectorAll("[data-generate]")) {
-    const advanced = button.dataset.generate.startsWith("from-");
-    button.disabled = busy || !wasm || (advanced && !advancedAck.checked);
-  }
+  statusEl.textContent = text;
 }
 
 function setBusy(busy) {
-  busyEl.hidden = !busy;
-  updateButtons();
+  generateBtn.disabled = busy || !wasm;
+  generateBtn.textContent = busy ? "Generating…" : "Generate";
 }
 
 function clearError() {
@@ -40,37 +29,19 @@ function clearError() {
 }
 
 function showError(error) {
-  const message = error?.message || String(error);
-  busyEl.hidden = true;
-  errorEl.textContent = message;
+  errorEl.textContent = error?.message || String(error);
   errorEl.hidden = false;
   output.hidden = true;
   copyBtn.disabled = true;
   currentMnemonic = "";
-  updateButtons();
 }
 
 function showResult(result) {
   clearError();
-  busyEl.hidden = true;
   currentMnemonic = result?.mnemonic || "";
   mnemonicEl.textContent = currentMnemonic;
-  const words = currentMnemonic.trim()
-    ? currentMnemonic.trim().split(/\s+/).length
-    : 0;
-  wordBadge.textContent = `${words} words`;
-
-  const hasTech = Boolean(result?.input_hex || result?.salt_hex);
-  techEl.hidden = !hasTech;
-  if (hasTech) {
-    metaInput.textContent = result.input_hex || "—";
-    metaSalt.textContent = result.salt_hex || "—";
-  }
-
   output.hidden = false;
   copyBtn.disabled = !currentMnemonic;
-  updateButtons();
-  output.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 async function run(producer) {
@@ -87,35 +58,11 @@ async function run(producer) {
   }
 }
 
-const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-const panels = Array.from(document.querySelectorAll("[data-panel]"));
-const entropyBlock = byId("entropy-block");
-
-function selectTab(mode) {
-  for (const tab of tabs) {
-    const active = tab.dataset.mode === mode;
-    tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
-  }
-  for (const panel of panels) {
-    panel.hidden = panel.dataset.panel !== mode;
-  }
-  entropyBlock.hidden = mode === "advanced";
-  if (mode !== "advanced") requestAnimationFrame(resizeCanvas);
-  clearError();
-}
-
-for (const tab of tabs) {
-  tab.addEventListener("click", () => selectTab(tab.dataset.mode));
-  tab.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const index = tabs.indexOf(tab);
-    const step = event.key === "ArrowRight" ? 1 : tabs.length - 1;
-    const next = tabs[(index + step) % tabs.length];
-    selectTab(next.dataset.mode);
-    next.focus();
-  });
+function words() {
+  const active = document.querySelector(
+    '[data-role="words"] button[aria-pressed="true"]',
+  );
+  return Number(active?.dataset.words || 12);
 }
 
 for (const group of document.querySelectorAll('[data-role="words"]')) {
@@ -128,48 +75,75 @@ for (const group of document.querySelectorAll('[data-role="words"]')) {
   });
 }
 
-function wordsIn(panel) {
-  const active = panel.querySelector(
-    '[data-role="words"] button[aria-pressed="true"]',
-  );
-  return Number(active?.dataset.words || 12);
-}
+const modeButtons = Array.from(document.querySelectorAll("[data-mode]"));
+const modePanels = Array.from(document.querySelectorAll("[data-mode-panel]"));
 
-const advancedTabs = Array.from(document.querySelectorAll("[data-advanced]"));
-const advancedPanels = Array.from(
-  document.querySelectorAll("[data-advanced-panel]"),
-);
-
-function selectAdvanced(mode) {
-  for (const button of advancedTabs) {
-    button.setAttribute(
-      "aria-pressed",
-      String(button.dataset.advanced === mode),
-    );
+function selectMode(mode) {
+  for (const button of modeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   }
-  for (const panel of advancedPanels) {
-    panel.hidden = panel.dataset.advancedPanel !== mode;
+  for (const panel of modePanels) {
+    panel.hidden = panel.dataset.modePanel !== mode;
   }
-  clearError();
 }
 
-for (const button of advancedTabs) {
-  button.addEventListener("click", () =>
-    selectAdvanced(button.dataset.advanced),
-  );
+for (const button of modeButtons) {
+  button.addEventListener("click", () => selectMode(button.dataset.mode));
 }
 
-byId("advanced-ack").addEventListener("change", updateButtons);
+advancedToggle.addEventListener("change", () => {
+  advancedPanel.hidden = !advancedToggle.checked;
+  advancedWarning.hidden = !advancedToggle.checked;
+  if (advancedToggle.checked) requestAnimationFrame(resizeCanvas);
+});
+
+const useMouse = byId("use-mouse");
+const mousePad = byId("mouse-pad-wrap");
+useMouse.addEventListener("change", () => {
+  mousePad.hidden = !useMouse.checked;
+  if (useMouse.checked) requestAnimationFrame(resizeCanvas);
+});
+
+function bindOptional(checkboxId, inputId) {
+  const checkbox = byId(checkboxId);
+  const input = byId(inputId);
+  checkbox.addEventListener("change", () => {
+    input.hidden = !checkbox.checked;
+  });
+}
+
+bindOptional("use-hex", "rng-hex");
+bindOptional("use-base64", "rng-base64");
+bindOptional("use-passphrase", "rng-passphrase");
+
+const detRadios = Array.from(document.querySelectorAll('input[name="det"]'));
+const detPanels = {
+  base64: byId("det-base64-input"),
+  hex: byId("det-hex-input"),
+  passphrase: byId("det-passphrase-input"),
+  hybrid: byId("det-hybrid-fields"),
+};
+
+function selectDeterministic(value) {
+  for (const [key, panel] of Object.entries(detPanels)) {
+    panel.hidden = key !== value;
+  }
+}
+
+for (const radio of detRadios) {
+  radio.addEventListener("change", () => {
+    if (radio.checked) selectDeterministic(radio.value);
+  });
+}
 
 const canvas = byId("entropy-pad");
 const ctx = canvas.getContext("2d");
 const entropyStatus = byId("entropy-status");
-const entropyFill = byId("entropy-fill");
-const padHint = byId("pad-hint");
 
-const MAX_SAMPLES = 512;
-const TARGET_SAMPLES = 64;
+const MAX_SAMPLES = 256;
 const samples = [];
+let nextSampleAt = 0;
+let lastSampleAt = 0;
 
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
@@ -187,16 +161,15 @@ function drawGrid() {
   const height = canvas.clientHeight;
   if (!width || !height) return;
   ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+  ctx.strokeStyle = "rgba(31, 29, 26, 0.07)";
   ctx.lineWidth = 1;
-  const step = 24;
-  for (let x = 0; x <= width; x += step) {
+  for (let x = 0; x <= width; x += 24) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
     ctx.stroke();
   }
-  for (let y = 0; y <= height; y += step) {
+  for (let y = 0; y <= height; y += 24) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
@@ -207,39 +180,38 @@ function drawGrid() {
 function drawTrail() {
   if (samples.length < 2) return;
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(94, 234, 212, 0.65)";
+  ctx.strokeStyle = "rgba(31, 90, 69, 0.65)";
   ctx.beginPath();
   ctx.moveTo(samples[0].x, samples[0].y);
-  for (let i = 1; i < samples.length; i++) {
-    ctx.lineTo(samples[i].x, samples[i].y);
+  for (let index = 1; index < samples.length; index++) {
+    ctx.lineTo(samples[index].x, samples[index].y);
   }
   ctx.stroke();
-
   const last = samples[samples.length - 1];
-  ctx.fillStyle = "rgba(94, 234, 212, 0.9)";
+  ctx.fillStyle = "rgba(31, 90, 69, 0.8)";
   ctx.beginPath();
-  ctx.arc(last.x, last.y, 2.5, 0, Math.PI * 2);
+  ctx.arc(last.x, last.y, 2.3, 0, Math.PI * 2);
   ctx.fill();
 }
 
 function updateEntropyStatus() {
-  const count = samples.length;
-  entropyStatus.textContent = `${count} / ${TARGET_SAMPLES} samples`;
-  entropyStatus.dataset.state =
-    count >= TARGET_SAMPLES ? "ready" : "collecting";
-  entropyFill.style.width = `${Math.min(100, (count / TARGET_SAMPLES) * 100)}%`;
-  padHint.classList.toggle("is-hidden", count > 0);
+  entropyStatus.textContent = `${samples.length} samples`;
 }
 
 function samplePointer(event) {
+  const now = performance.now();
+  if (now < nextSampleAt) return;
+  nextSampleAt = now + 40 + Math.random() * 60;
   const rect = canvas.getBoundingClientRect();
   samples.push({
     x: event.clientX - rect.left,
     y: event.clientY - rect.top,
-    t: performance.now(),
+    dt: lastSampleAt ? now - lastSampleAt : 0,
     dx: event.movementX || 0,
     dy: event.movementY || 0,
+    p: event.pressure || 0,
   });
+  lastSampleAt = now;
   if (samples.length > MAX_SAMPLES) samples.shift();
   drawTrail();
   updateEntropyStatus();
@@ -250,97 +222,124 @@ canvas.addEventListener("pointermove", (event) => {
   samplePointer(event);
 });
 
-function resetEntropy() {
+byId("entropy-reset").addEventListener("click", () => {
   samples.length = 0;
+  lastSampleAt = 0;
+  nextSampleAt = 0;
   drawGrid();
   updateEntropyStatus();
-}
+});
 
-byId("entropy-reset").addEventListener("click", resetEntropy);
 window.addEventListener("resize", () => requestAnimationFrame(resizeCanvas));
 
 async function userSeed() {
-  if (samples.length === 0) return new Uint8Array(0);
+  if (!useMouse.checked || samples.length === 0) return new Uint8Array(0);
   if (!globalThis.crypto?.subtle) {
     throw new Error(
       "Web Crypto is unavailable; serve this page over https:// or http://localhost.",
     );
   }
 
-  const buffer = new ArrayBuffer(samples.length * 20);
+  const buffer = new ArrayBuffer(samples.length * 24);
   const view = new DataView(buffer);
   samples.forEach((sample, index) => {
-    const offset = index * 20;
+    const offset = index * 24;
     view.setFloat32(offset, sample.x, true);
     view.setFloat32(offset + 4, sample.y, true);
-    view.setFloat32(offset + 8, sample.t, true);
+    view.setFloat32(offset + 8, sample.dt, true);
     view.setFloat32(offset + 12, sample.dx, true);
     view.setFloat32(offset + 16, sample.dy, true);
+    view.setFloat32(offset + 20, sample.p, true);
   });
   const digest = await crypto.subtle.digest("SHA-256", buffer);
   return new Uint8Array(digest);
 }
 
-const randomPanel = document.querySelector('[data-panel="random"]');
-const hybridPanel = document.querySelector('[data-panel="hybrid"]');
-const advancedPanel = document.querySelector('[data-panel="advanced"]');
+const splitList = (value) =>
+  value
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 
-byId("generate-random").addEventListener("click", async () => {
-  try {
-    const user = await userSeed();
-    run((module) =>
-      module.random_with_user_entropy(wordsIn(randomPanel), user),
-    );
-  } catch (error) {
-    showError(error);
-  }
-});
+const splitLines = (value) =>
+  value
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 
-byId("generate-hybrid").addEventListener("click", async () => {
-  const passphrase = byId("input-hybrid-passphrase").value;
-  if (!passphrase) {
-    showError(new Error("Hybrid mode needs a passphrase."));
+generateBtn.addEventListener("click", async () => {
+  if (!advancedToggle.checked) {
+    run((module) => module.random(words()));
     return;
   }
-  try {
-    const user = await userSeed();
-    run((module) =>
-      module.hybrid_random_passphrase(wordsIn(hybridPanel), user, passphrase),
-    );
-  } catch (error) {
-    showError(error);
-  }
-});
 
-byId("generate-hex").addEventListener("click", () => {
-  run((module) => module.from_hex(byId("input-hex").value));
-});
+  const mode = modeButtons.find(
+    (button) => button.getAttribute("aria-pressed") === "true",
+  )?.dataset.mode;
 
-byId("generate-base64").addEventListener("click", () => {
-  run((module) => module.from_base64(byId("input-base64").value));
-});
-
-byId("generate-passphrase").addEventListener("click", () => {
-  const passphrase = byId("input-advanced-passphrase").value;
-  if (!passphrase) {
-    showError(new Error("Passphrase must not be empty."));
+  if (mode === "rng") {
+    let user = new Uint8Array(0);
+    try {
+      user = await userSeed();
+    } catch (error) {
+      showError(error);
+      return;
+    }
+    const spec = {
+      hex: byId("use-hex").checked ? splitList(byId("rng-hex").value) : [],
+      base64: byId("use-base64").checked
+        ? splitList(byId("rng-base64").value)
+        : [],
+      passphrase:
+        byId("use-passphrase").checked && byId("rng-passphrase").value
+          ? [byId("rng-passphrase").value]
+          : [],
+    };
+    run((module) => module.rng_with_sources(words(), user, spec));
     return;
   }
-  run((module) => module.from_passphrase(passphrase, wordsIn(advancedPanel)));
+
+  const selected = detRadios.find((radio) => radio.checked)?.value || "base64";
+  if (selected === "base64" || selected === "hex") {
+    const input =
+      selected === "base64"
+        ? byId("det-base64-input").value
+        : byId("det-hex-input").value;
+    run((module) => {
+      const result =
+        selected === "base64"
+          ? module.from_base64(input)
+          : module.from_hex(input);
+      if (result.words !== words()) {
+        throw new Error(
+          `Input is ${result.words} words; select ${result.words} or change the input.`,
+        );
+      }
+      return result;
+    });
+    return;
+  }
+
+  if (selected === "passphrase") {
+    const passphrase = byId("det-passphrase-input").value;
+    if (!passphrase) {
+      showError(new Error("Passphrase must not be empty."));
+      return;
+    }
+    run((module) => module.from_passphrase(passphrase, words()));
+    return;
+  }
+
+  run((module) =>
+    module.hybrid({
+      random: false,
+      hex: splitList(byId("det-hybrid-hex").value),
+      base64: splitList(byId("det-hybrid-base64").value),
+      passphrase: splitLines(byId("det-hybrid-passphrase").value),
+      words: words(),
+    }),
+  );
 });
-
-function bindPassphraseToggle(buttonId, inputId) {
-  const button = byId(buttonId);
-  const input = byId(inputId);
-  button.addEventListener("click", () => {
-    const show = input.type === "password";
-    input.type = show ? "text" : "password";
-    button.textContent = show ? "Hide" : "Show";
-  });
-}
-
-bindPassphraseToggle("toggle-hybrid-passphrase", "input-hybrid-passphrase");
-bindPassphraseToggle("toggle-advanced-passphrase", "input-advanced-passphrase");
 
 copyBtn.addEventListener("click", async () => {
   if (!currentMnemonic) return;
@@ -357,33 +356,23 @@ copyBtn.addEventListener("click", async () => {
     document.execCommand("copy");
     textarea.remove();
   }
-  const previous = copyBtn.textContent;
   copyBtn.textContent = "Copied";
   setTimeout(() => {
-    copyBtn.textContent = previous;
-  }, 1400);
+    copyBtn.textContent = "Copy";
+  }, 1200);
 });
 
 async function boot() {
   try {
-    const wasmUrl = new URL('./wasm/bip39gen_wasm.js', import.meta.url).href;
+    const wasmUrl = new URL("./wasm/bip39gen_wasm.js", import.meta.url).href;
     const module = await import(wasmUrl);
     await module.default();
     wasm = module;
-    setStatus("ready", "wasm ready");
+    setStatus("ready", "ready");
     setBusy(false);
-    resizeCanvas();
-    updateEntropyStatus();
   } catch (error) {
-    console.error(error);
-    setStatus("error", "wasm failed");
-    showError(
-      new Error(
-        `WASM failed to load. Serve this page over http:// (not file://). ${
-          error?.message || error
-        }`,
-      ),
-    );
+    setStatus("error", "failed");
+    showError(error);
   }
 }
 

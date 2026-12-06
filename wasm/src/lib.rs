@@ -38,11 +38,30 @@ pub fn random(words: u32) -> Result<JsValue, JsError> {
     to_js(bip39gen::random(words as usize))
 }
 
+#[derive(Deserialize)]
+struct RngSpec {
+    #[serde(default)]
+    hex: Vec<String>,
+    #[serde(default)]
+    base64: Vec<String>,
+    #[serde(default)]
+    passphrase: Vec<String>,
+}
+
 #[wasm_bindgen]
-pub fn random_with_user_entropy(words: u32, user_entropy: &[u8]) -> Result<JsValue, JsError> {
-    to_js(bip39gen::random_with_user_entropy(
+pub fn rng_with_sources(
+    words: u32,
+    user_entropy: &[u8],
+    spec: JsValue,
+) -> Result<JsValue, JsError> {
+    let spec: RngSpec =
+        serde_wasm_bindgen::from_value(spec).map_err(|error| JsError::new(&error.to_string()))?;
+    to_js(bip39gen::rng_with_sources(
         words as usize,
         user_entropy,
+        &spec.hex,
+        &spec.base64,
+        &spec.passphrase,
     ))
 }
 
@@ -72,19 +91,6 @@ struct HybridSpec {
     #[serde(default)]
     passphrase: Vec<String>,
     words: u32,
-}
-
-#[wasm_bindgen]
-pub fn hybrid_random_passphrase(
-    words: u32,
-    user_entropy: &[u8],
-    passphrase: &str,
-) -> Result<JsValue, JsError> {
-    to_js(bip39gen::hybrid_random_passphrase(
-        words as usize,
-        user_entropy,
-        passphrase,
-    ))
 }
 
 #[wasm_bindgen]

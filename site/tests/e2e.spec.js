@@ -4,128 +4,135 @@ const ZERO_12 =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const PASSPHRASE_12 =
   "rug alcohol idle about rain great cart dutch shove give person cattle";
+const HYBRID_12 =
+  "measure unique club happy inhale future virus advice garment tackle wolf disorder";
 
 const wordCount = (text) => text.trim().split(/\s+/).length;
 
-async function moveMouse(page, count = 40) {
+async function openAdvanced(page) {
+  await page.getByTestId("advanced-toggle").check();
+  await expect(page.getByTestId("advanced-warning")).toBeVisible();
+}
+
+async function moveMouse(page, count = 12) {
+  await page.getByTestId("entropy-pad").scrollIntoViewIfNeeded();
   const box = await page.getByTestId("entropy-pad").boundingBox();
   if (!box) return;
   for (let index = 0; index < count; index++) {
-    const x = box.x + 20 + ((index * 37) % Math.max(1, box.width - 40));
-    const y = box.y + 20 + ((index * 23) % Math.max(1, box.height - 40));
-    await page.mouse.move(x, y);
+    await page.mouse.move(
+      box.x + 12 + ((index * 41) % Math.max(1, box.width - 24)),
+      box.y + 12 + ((index * 29) % Math.max(1, box.height - 24)),
+    );
+    await page.waitForTimeout(70);
   }
 }
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("wasm-status")).toContainText("wasm ready", {
+  await expect(page.getByTestId("wasm-status")).toContainText("ready", {
     timeout: 20_000,
   });
 });
 
-test("random 12/24 words with mouse entropy", async ({ page }) => {
-  await page.getByTestId("tab-random").click();
-  await moveMouse(page);
-
-  await expect
-    .poll(async () =>
-      (await page.getByTestId("entropy-status").innerText()).startsWith("0 /"),
-    )
-    .toBe(false);
-
-  await page.getByTestId("generate-random").click();
+test("basic 12 and 24 words", async ({ page }) => {
+  await page.getByTestId("generate").click();
   await expect
     .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
     .toBe(12);
 
-  await page.locator('[data-panel="random"] [data-words="24"]').click();
-  await page.getByTestId("generate-random").click();
+  await page.locator('[data-role="words"] [data-words="24"]').click();
+  await page.getByTestId("generate").click();
   await expect
     .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
     .toBe(24);
 });
 
-test("hybrid is random plus passphrase and returns technical details", async ({
-  page,
-}) => {
-  await page.getByTestId("tab-hybrid").click();
-  await moveMouse(page, 20);
-  await page.getByTestId("input-hybrid-passphrase").fill("secret");
-  await page.getByTestId("generate-hybrid").click();
+test("advanced RNG with mouse and optional sources", async ({ page }) => {
+  await openAdvanced(page);
+  await expect(page.getByTestId("mode-rng")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId("use-mouse")).toBeChecked();
 
+  await moveMouse(page);
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId("entropy-status").innerText()) !== "0 samples",
+    )
+    .toBe(true);
+
+  await page.getByTestId("use-hex").check();
+  await page.getByTestId("rng-hex").fill("6162");
+  await page.getByTestId("use-base64").check();
+  await page.getByTestId("rng-base64").fill("Yw==");
+  await page.getByTestId("use-passphrase").check();
+  await page.getByTestId("rng-passphrase").fill("de");
+
+  await page.getByTestId("generate").click();
   await expect
     .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
     .toBe(12);
-
-  expect(
-    (await page.getByTestId("meta-input").textContent()).length,
-  ).toBeGreaterThan(0);
-  expect(
-    (await page.getByTestId("meta-salt").textContent()).length,
-  ).toBeGreaterThan(0);
-
-  const first = await page.getByTestId("mnemonic").innerText();
-  await page.getByTestId("generate-hybrid").click();
-  await expect
-    .poll(
-      async () => (await page.getByTestId("mnemonic").innerText()) !== first,
-    )
-    .toBe(true);
 });
 
-test("hybrid requires a passphrase", async ({ page }) => {
-  await page.getByTestId("tab-hybrid").click();
-  await page.getByTestId("generate-hybrid").click();
-  await expect(page.getByTestId("error")).toContainText("needs a passphrase");
-});
+test("deterministic modes and vectors", async ({ page }) => {
+  await openAdvanced(page);
+  await page.getByTestId("mode-det").click();
+  await expect(page.getByTestId("det-warning")).toContainText("reproduce");
 
-test("advanced warning gates generation until acknowledged", async ({
-  page,
-}) => {
-  await page.getByTestId("tab-advanced").click();
-  await expect(page.getByTestId("advanced-warning")).toBeVisible();
-  await expect(page.getByTestId("generate-hex")).toBeDisabled();
-
-  await page.getByTestId("advanced-ack").check();
-  await expect(page.getByTestId("generate-hex")).toBeEnabled();
-
-  await page.getByTestId("input-hex").fill("00000000000000000000000000000000");
-  await page.getByTestId("generate-hex").click();
-  await expect(page.getByTestId("mnemonic")).toHaveText(ZERO_12);
-});
-
-test("advanced base64 and passphrase vectors", async ({ page }) => {
-  await page.getByTestId("tab-advanced").click();
-  await page.getByTestId("advanced-ack").check();
-
-  await page.getByTestId("advanced-base64").click();
-  await page.getByTestId("input-base64").fill("AAAAAAAAAAAAAAAAAAAAAA==");
-  await page.getByTestId("generate-base64").click();
+  await page.getByTestId("det-base64-input").fill("AAAAAAAAAAAAAAAAAAAAAA==");
+  await page.getByTestId("generate").click();
   await expect(page.getByTestId("mnemonic")).toHaveText(ZERO_12);
 
-  await page.getByTestId("advanced-passphrase").click();
-  await page.getByTestId("input-advanced-passphrase").fill("test");
-  await page.getByTestId("generate-passphrase").click();
+  await page.getByTestId("det-hex").check();
+  await page
+    .getByTestId("det-hex-input")
+    .fill("00000000000000000000000000000000");
+  await page.getByTestId("generate").click();
+  await expect(page.getByTestId("mnemonic")).toHaveText(ZERO_12);
+
+  await page.getByTestId("det-passphrase").check();
+  await page.getByTestId("det-passphrase-input").fill("test");
+  await page.getByTestId("generate").click();
   await expect(page.getByTestId("mnemonic")).toHaveText(PASSPHRASE_12, {
     timeout: 60_000,
   });
-  await expect(page.getByTestId("meta-input")).toHaveText("74657374");
+
+  await page.getByTestId("det-hybrid").check();
+  await page.getByTestId("det-hybrid-base64").fill("Yw==");
+  await page.getByTestId("det-hybrid-hex").fill("6162");
+  await page.getByTestId("det-hybrid-passphrase").fill("de");
+  await page.getByTestId("generate").click();
+  await expect(page.getByTestId("mnemonic")).toHaveText(HYBRID_12, {
+    timeout: 60_000,
+  });
+});
+
+test("deterministic raw input must match selected word count", async ({
+  page,
+}) => {
+  await openAdvanced(page);
+  await page.getByTestId("mode-det").click();
+  await page.getByTestId("det-base64-input").fill("AAAAAAAAAAAAAAAAAAAAAA==");
+  await page.locator('[data-role="words"] [data-words="24"]').click();
+  await page.getByTestId("generate").click();
+  await expect(page.getByTestId("error")).toContainText("12 words");
 });
 
 test("advanced invalid hex shows an error", async ({ page }) => {
-  await page.getByTestId("tab-advanced").click();
-  await page.getByTestId("advanced-ack").check();
-  await page.getByTestId("input-hex").fill("zz");
-  await page.getByTestId("generate-hex").click();
+  await openAdvanced(page);
+  await page.getByTestId("mode-det").click();
+  await page.getByTestId("det-hex").check();
+  await page.getByTestId("det-hex-input").fill("zz");
+  await page.getByTestId("generate").click();
   await expect(page.getByTestId("error")).toBeVisible();
   await expect(page.getByTestId("error")).toContainText("invalid hex");
 });
 
 test("copy button copies the mnemonic", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByTestId("tab-random").click();
-  await page.getByTestId("generate-random").click();
+  await page.getByTestId("generate").click();
   await expect
     .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
     .toBe(12);
@@ -134,14 +141,20 @@ test("copy button copies the mnemonic", async ({ page, context }) => {
   expect(wordCount(clipboard)).toBe(12);
 });
 
-test("capture desktop and mobile screenshots", async ({ page }) => {
-  await page.getByTestId("tab-random").click();
-  await moveMouse(page, 48);
-  await page.getByTestId("generate-random").click();
+test("capture screenshots", async ({ page }) => {
+  await page.getByTestId("generate").click();
   await expect
     .poll(async () => wordCount(await page.getByTestId("mnemonic").innerText()))
     .toBe(12);
+  await page.waitForTimeout(200);
   await page.screenshot({ path: "screenshots/desktop.png", fullPage: true });
+
+  await page.getByTestId("advanced-toggle").check();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "screenshots/advanced.png", fullPage: true });
+
+  await page.getByTestId("advanced-toggle").uncheck();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
   await page.screenshot({ path: "screenshots/mobile.png", fullPage: true });
 });

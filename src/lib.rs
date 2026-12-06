@@ -1,18 +1,8 @@
-//! BIP39 generation library.
+//! BIP39 generation.
 //!
-//! Modes:
-//! - [`random`]: 12/24 words directly from OS entropy (128/256 bits).
-//! - [`random_with_user_entropy`]: OS entropy mixed with user/mouse entropy.
-//! - [`hybrid_random_passphrase`]: OS + user entropy + passphrase via Argon2id.
-//! - [`from_hex`] / [`from_base64`]: exactly 16 bytes (12 words) or 32 bytes
-//!   (24 words) used directly as BIP39 entropy; no KDF.
-//! - [`from_passphrase`]: Argon2id(passphrase, salt = SHA-256(passphrase)).
-//! - [`hybrid`]: concatenate optional random/hex/base64/passphrase sources in
-//!   that order, then Argon2id(input, salt = SHA-256(input)).
-//!
-//! The Argon2id modes are intentionally non-standard and are for advanced or
-//! testing use. Standard wallets cannot recover them without this exact tool,
-//! the same inputs, and the same parameters.
+//! `random` uses OS entropy only. `rng_with_sources` adds optional mouse and
+//! extra sources. `from_hex` / `from_base64` use raw 16/32-byte entropy.
+//! `from_passphrase` and `hybrid` are deterministic Argon2id modes.
 
 use anyhow::{bail, Context, Result};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -55,16 +45,51 @@ pub fn random(words: usize) -> Result<Generated> {
     Ok(generated(mnemonic, None, None))
 }
 
-/// Generate 12/24 words from OS entropy mixed with user-supplied entropy.
+/// OS entropy with optional mouse and extra sources.
 ///
-/// The OS RNG contributes 32 bytes; user entropy is hashed and mixed in with
-/// SHA-256. The mix is used directly as BIP39 entropy.
-pub fn random_with_user_entropy(words: usize, user_entropy: &[u8]) -> Result<Generated> {
+/// No extra sources: OS + mouse are mixed with SHA-256. With extra sources:
+/// the mixed seed and sources go through Argon2id. Order: hex, base64, passphrase.
+pub fn rng_with_sources(
+    words: usize,
+    user_entropy: &[u8],
+    hex_sources: &[String],
+    base64_sources: &[String],
+    passphrases: &[String],
+) -> Result<Generated> {
     let len = entropy_len(words)?;
     let os = random_entropy(32)?;
-    let mixed = mix_os_and_user(&os, user_entropy, len);
-    let mnemonic = mnemonic_from_entropy(&mixed)?;
-    Ok(generated(mnemonic, None, None))
+
+    let mut extra = Vec::new();
+    for value in hex_sources {
+        extra.extend_from_slice(
+            &hex::decode(value.trim()).with_context(|| format!("invalid hex source {value:?}"))?,
+        );
+    }
+    for value in base64_sources {
+        extra.extend_from_slice(
+            &decode_base64(value).with_context(|| format!("invalid base64 source {value:?}"))?,
+        );
+    }
+    for value in passphrases {
+        extra.extend_from_slice(value.as_bytes());
+    }
+
+    if extra.is_empty() {
+        let mixed = mix_os_and_user(&os, user_entropy, len);
+        let mnemonic = mnemonic_from_entropy(&mixed)?;
+        return Ok(generated(mnemonic, None, None));
+    }
+
+    let mut input = mix_os_and_user(&os, user_entropy, 32);
+    input.extend_from_slice(&extra);
+    let entropy = argon2_entropy(&input, len)?;
+    let mnemonic = mnemonic_from_entropy(&entropy)?;
+    let salt = Sha256::digest(&input);
+    Ok(generated(
+        mnemonic,
+        Some(hex::encode(&input)),
+        Some(hex::encode(salt)),
+    ))
 }
 
 /// Use exactly 16 bytes (12 words) or 32 bytes (24 words) of hex as entropy.
@@ -93,30 +118,6 @@ pub fn from_passphrase(passphrase: &str, words: usize) -> Result<Generated> {
     Ok(generated(
         mnemonic,
         Some(hex::encode(input)),
-        Some(hex::encode(salt)),
-    ))
-}
-
-/// Hybrid mode: OS + user entropy mixed seed plus a passphrase, then Argon2id.
-///
-/// The random seed and passphrase are concatenated as the Argon2id input;
-/// salt = SHA-256(input). The result is non-standard and reproducible only
-/// with this tool, the same inputs, and the same parameters.
-pub fn hybrid_random_passphrase(
-    words: usize,
-    user_entropy: &[u8],
-    passphrase: &str,
-) -> Result<Generated> {
-    let len = entropy_len(words)?;
-    let os = random_entropy(32)?;
-    let mut input = mix_os_and_user(&os, user_entropy, 32);
-    input.extend_from_slice(passphrase.as_bytes());
-    let entropy = argon2_entropy(&input, len)?;
-    let mnemonic = mnemonic_from_entropy(&entropy)?;
-    let salt = Sha256::digest(&input);
-    Ok(generated(
-        mnemonic,
-        Some(hex::encode(&input)),
         Some(hex::encode(salt)),
     ))
 }
@@ -414,24 +415,40 @@ mod tests {
     }
 
     #[test]
-    fn random_with_user_entropy_works_with_and_without_samples() {
-        assert_eq!(random_with_user_entropy(12, &[]).unwrap().words, 12);
+    fn rng_with_sources_handles_no_extra_sources() {
+        let generated = rng_with_sources(12, &[], &[], &[], &[]).unwrap();
+        assert_eq!(generated.words, 12);
+        assert!(generated.input_hex.is_none());
+        assert!(generated.salt_hex.is_none());
         assert_eq!(
-            random_with_user_entropy(24, b"mouse samples")
-                .unwrap()
-                .words,
+            rng_with_sources(24, b"mouse", &[], &[], &[]).unwrap().words,
             24
         );
-        assert!(random_with_user_entropy(15, b"mouse samples").is_err());
+        assert!(rng_with_sources(15, &[], &[], &[], &[]).is_err());
     }
 
     #[test]
-    fn hybrid_random_passphrase_returns_details_and_differs() {
-        let first = hybrid_random_passphrase(12, b"mouse samples", "pass").unwrap();
+    fn rng_with_sources_uses_argon2_when_extras_are_present() {
+        let first = rng_with_sources(
+            12,
+            b"mouse",
+            &["6162".to_string()],
+            &["Yw==".to_string()],
+            &["pass".to_string()],
+        )
+        .unwrap();
         assert_eq!(first.words, 12);
         assert!(first.input_hex.is_some());
         assert!(first.salt_hex.is_some());
-        let second = hybrid_random_passphrase(12, b"mouse samples", "pass").unwrap();
+
+        let second = rng_with_sources(
+            12,
+            b"mouse",
+            &["6162".to_string()],
+            &["Yw==".to_string()],
+            &["pass".to_string()],
+        )
+        .unwrap();
         assert_ne!(first.mnemonic, second.mnemonic);
     }
 
