@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const ZERO_12 =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -7,24 +7,24 @@ const PASSPHRASE_12 =
 const HYBRID_12 =
   "measure unique club happy inhale future virus advice garment tackle wolf disorder";
 
-async function mnemonicWords(page) {
+async function mnemonicWords(page: Page): Promise<string[]> {
   return page
     .locator("#mnemonic .word")
-    .evaluateAll((elements) => elements.map((element) => element.textContent));
+    .evaluateAll((elements) => elements.map((element) => element.textContent ?? ""));
 }
 
-async function expectMnemonic(page, expected, timeout = 10_000) {
+async function expectMnemonic(page: Page, expected: string, timeout = 10_000) {
   await expect
     .poll(async () => (await mnemonicWords(page)).join(" "), { timeout })
     .toBe(expected);
 }
 
-async function openAdvanced(page) {
+async function openAdvanced(page: Page) {
   await page.getByTestId("advanced-toggle").check();
   await expect(page.getByTestId("advanced-warning")).toBeVisible();
 }
 
-async function moveMouse(page, count = 12) {
+async function moveMouse(page: Page, count = 12) {
   await page.getByTestId("entropy-pad").scrollIntoViewIfNeeded();
   const box = await page.getByTestId("entropy-pad").boundingBox();
   if (!box) return;
@@ -37,7 +37,7 @@ async function moveMouse(page, count = 12) {
   }
 }
 
-async function generateDeterministicHexZero(page) {
+async function generateDeterministicHexZero(page: Page) {
   await openAdvanced(page);
   await page.getByTestId("mode-det").click();
   await page.getByTestId("det-hex").check();
@@ -49,7 +49,7 @@ async function generateDeterministicHexZero(page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByTestId("wasm-status")).toContainText("ready", {
     timeout: 20_000,
   });

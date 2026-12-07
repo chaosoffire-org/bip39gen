@@ -37,21 +37,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y binaryen
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+          bun-version: 1.4.3
 
       - name: Install site dependencies
         working-directory: site
-        run: npm ci
+        run: bun install --frozen-lockfile
+
+      - name: Check site
+        working-directory: site
+        run: bun run check
 
       - name: Build static site
         working-directory: site
         env:
           ASTRO_BASE: /${{ github.event.repository.name }}
-        run: npm run build
+        run: bun run build
 
       - uses: actions/configure-pages@v5
 

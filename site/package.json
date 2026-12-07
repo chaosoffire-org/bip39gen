@@ -3,16 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.3",
   "scripts": {
     "wasm": "wasm-pack build ../wasm --target web --out-name bip39gen_wasm --out-dir ../site/public/wasm",
-    "dev": "npm run wasm && astro dev",
-    "build": "npm run wasm && astro build",
-    "preview": "node scripts/serve.mjs",
-    "test:e2e": "npm run build && playwright test",
-    "serve": "node scripts/serve.mjs"
+    "dev": "bun run wasm && astro dev",
+    "build": "bun run wasm && astro build",
+    "serve": "bun run scripts/serve.ts",
+    "preview": "bun run serve",
+    "check": "astro check && tsc --noEmit",
+    "test": "bun run test:unit",
+    "test:unit": "bun test src/domain",
+    "test:e2e": "bun run build && bunx playwright test"
+  },
+  "dependencies": {
+    "@astrojs/react": "7.1.9",
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "7.4.14",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.12",
     "@playwright/test": "1.65.2",
-    "astro": "7.4.14"
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "bun-types": "1.4.5",
+    "oxc-transform-react": "0.156.0",
+    "typescript": "6.0.3"
   }
 }
