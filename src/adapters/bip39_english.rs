@@ -1,9 +1,14 @@
 use crate::model::{Entropy, Seed};
 use crate::ports::MnemonicCodec;
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Result};
 use bip39::{Language, Mnemonic};
 
 /// BIP39 English codec.
+///
+/// When the `unicode-normalization` feature is disabled, [`MnemonicCodec::seed`]
+/// expects an already NFKD-normalized passphrase. The WASM build opts out of
+/// the normalization tables to keep the browser bundle small; the browser UI
+/// only derives addresses with an empty passphrase.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Bip39English;
 
@@ -11,13 +16,19 @@ impl MnemonicCodec for Bip39English {
     fn encode(&self, entropy: &Entropy) -> Result<String> {
         Mnemonic::from_entropy_in(Language::English, entropy.as_bytes())
             .map(|mnemonic| mnemonic.to_string())
-            .context("failed to build BIP39 mnemonic from entropy")
+            .map_err(|error| anyhow!("failed to build BIP39 mnemonic from entropy: {error}"))
     }
 
     fn seed(&self, phrase: &str, passphrase: &str) -> Result<Seed> {
         let mnemonic = Mnemonic::parse_in_normalized(Language::English, phrase)
-            .context("invalid BIP39 mnemonic")?;
-        Ok(Seed::new(mnemonic.to_seed(passphrase)))
+            .map_err(|error| anyhow!("invalid BIP39 mnemonic: {error}"))?;
+
+        #[cfg(feature = "unicode-normalization")]
+        let seed = mnemonic.to_seed(passphrase);
+        #[cfg(not(feature = "unicode-normalization"))]
+        let seed = mnemonic.to_seed_normalized(passphrase);
+
+        Ok(Seed::new(seed))
     }
 }
 
