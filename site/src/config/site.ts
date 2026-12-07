@@ -8,6 +8,6 @@ export const SITE = {
   inspiration: {
     prefix: "Mouse entropy inspired by",
     label: "bitaddress.org",
-    href: "https://www.bitaddress.org/bitaddress.org-v3.3.0-SHA256-dec17c07685e1870960903d8f58090475b25af946fe95a734f88408cef4aa194.html",
+    href: "https://www.bitaddress.org/",
   },
 } as const;
