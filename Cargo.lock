@@ -148,7 +148,6 @@ dependencies = [
 name = "bip39gen-wasm"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bip39gen",
  "console_error_panic_hook",
  "serde",

@@ -1,31 +1,18 @@
-use anyhow::Result as AnyResult;
-use bip39gen::{Generated, HybridSources};
-use serde::{Deserialize, Serialize};
+//! WASM adapter for `bip39gen`.
+//!
+//! The boundary is intentionally breaking: Rust uses the same service names as
+//! the core crate, and the site JavaScript will be refactored later.
+
+mod convert;
+mod request;
+
+use bip39gen::{AddressDeriver, MnemonicGenerator, WordCount};
+use convert::{js_error, IntoJs};
+use request::{HybridRequest, RngRequest};
 use wasm_bindgen::prelude::*;
 
-#[derive(Serialize)]
-struct Response {
-    mnemonic: String,
-    words: usize,
-    input_hex: Option<String>,
-    salt_hex: Option<String>,
-}
-
-impl From<Generated> for Response {
-    fn from(generated: Generated) -> Self {
-        Self {
-            mnemonic: generated.mnemonic,
-            words: generated.words,
-            input_hex: generated.input_hex,
-            salt_hex: generated.salt_hex,
-        }
-    }
-}
-
-fn to_js(result: AnyResult<Generated>) -> Result<JsValue, JsError> {
-    let generated = result.map_err(|error| JsError::new(&error.to_string()))?;
-    serde_wasm_bindgen::to_value(&Response::from(generated))
-        .map_err(|error| JsError::new(&error.to_string()))
+fn word_count(words: u32) -> Result<WordCount, JsError> {
+    WordCount::from_words(words as usize).map_err(js_error)
 }
 
 #[wasm_bindgen(start)]
@@ -34,101 +21,63 @@ pub fn start() {
 }
 
 #[wasm_bindgen]
-pub fn random(words: u32) -> Result<JsValue, JsError> {
-    to_js(bip39gen::random(words as usize))
-}
-
-#[derive(Deserialize)]
-struct RngSpec {
-    #[serde(default)]
-    hex: Vec<String>,
-    #[serde(default)]
-    base64: Vec<String>,
-    #[serde(default)]
-    passphrase: Vec<String>,
+pub fn generate_random(words: u32) -> Result<JsValue, JsError> {
+    MnemonicGenerator::system()
+        .random(word_count(words)?)
+        .map_err(js_error)?
+        .into_js()
 }
 
 #[wasm_bindgen]
-pub fn rng_with_sources(
-    words: u32,
+pub fn generate_from_rng(
     user_entropy: &[u8],
     spec: JsValue,
-) -> Result<JsValue, JsError> {
-    let spec: RngSpec =
-        serde_wasm_bindgen::from_value(spec).map_err(|error| JsError::new(&error.to_string()))?;
-    to_js(bip39gen::rng_with_sources(
-        words as usize,
-        user_entropy,
-        &spec.hex,
-        &spec.base64,
-        &spec.passphrase,
-    ))
-}
-
-#[derive(Serialize)]
-struct AddressResponse {
-    bitcoin: String,
-    ethereum: String,
-    solana: String,
-    tron: String,
-}
-
-impl From<bip39gen::Addresses> for AddressResponse {
-    fn from(addresses: bip39gen::Addresses) -> Self {
-        Self {
-            bitcoin: addresses.bitcoin,
-            ethereum: addresses.ethereum,
-            solana: addresses.solana,
-            tron: addresses.tron,
-        }
-    }
-}
-
-#[wasm_bindgen]
-pub fn derive_addresses(mnemonic: &str) -> Result<JsValue, JsError> {
-    let addresses =
-        bip39gen::derive_addresses(mnemonic).map_err(|error| JsError::new(&error.to_string()))?;
-    serde_wasm_bindgen::to_value(&AddressResponse::from(addresses))
-        .map_err(|error| JsError::new(&error.to_string()))
-}
-
-#[wasm_bindgen]
-pub fn from_hex(hex: &str) -> Result<JsValue, JsError> {
-    to_js(bip39gen::from_hex(hex))
-}
-
-#[wasm_bindgen]
-pub fn from_base64(base64: &str) -> Result<JsValue, JsError> {
-    to_js(bip39gen::from_base64(base64))
-}
-
-#[wasm_bindgen]
-pub fn from_passphrase(passphrase: &str, words: u32) -> Result<JsValue, JsError> {
-    to_js(bip39gen::from_passphrase(passphrase, words as usize))
-}
-
-#[derive(Deserialize)]
-struct HybridSpec {
-    #[serde(default)]
-    random: bool,
-    #[serde(default)]
-    hex: Vec<String>,
-    #[serde(default)]
-    base64: Vec<String>,
-    #[serde(default)]
-    passphrase: Vec<String>,
     words: u32,
+) -> Result<JsValue, JsError> {
+    let spec: RngRequest = serde_wasm_bindgen::from_value(spec).map_err(js_error)?;
+    MnemonicGenerator::system()
+        .from_rng(user_entropy, &spec.into_sources(), word_count(words)?)
+        .map_err(js_error)?
+        .into_js()
 }
 
 #[wasm_bindgen]
-pub fn hybrid(spec: JsValue) -> Result<JsValue, JsError> {
-    let spec: HybridSpec =
-        serde_wasm_bindgen::from_value(spec).map_err(|error| JsError::new(&error.to_string()))?;
-    let sources = HybridSources {
-        random: spec.random,
-        hex: spec.hex,
-        base64: spec.base64,
-        passphrase: spec.passphrase,
-    };
-    to_js(bip39gen::hybrid(&sources, spec.words as usize))
+pub fn generate_from_hex(hex: &str) -> Result<JsValue, JsError> {
+    MnemonicGenerator::system()
+        .from_hex(hex)
+        .map_err(js_error)?
+        .into_js()
+}
+
+#[wasm_bindgen]
+pub fn generate_from_base64(base64: &str) -> Result<JsValue, JsError> {
+    MnemonicGenerator::system()
+        .from_base64(base64)
+        .map_err(js_error)?
+        .into_js()
+}
+
+#[wasm_bindgen]
+pub fn generate_from_passphrase(passphrase: &str, words: u32) -> Result<JsValue, JsError> {
+    MnemonicGenerator::system()
+        .from_passphrase(passphrase, word_count(words)?)
+        .map_err(js_error)?
+        .into_js()
+}
+
+#[wasm_bindgen]
+pub fn generate_hybrid(spec: JsValue, words: u32) -> Result<JsValue, JsError> {
+    let spec: HybridRequest = serde_wasm_bindgen::from_value(spec).map_err(js_error)?;
+    MnemonicGenerator::system()
+        .from_hybrid(&spec.into_sources(), word_count(words)?)
+        .map_err(js_error)?
+        .into_js()
+}
+
+#[wasm_bindgen]
+pub fn derive_addresses(phrase: &str) -> Result<JsValue, JsError> {
+    AddressDeriver::all()
+        .derive(phrase)
+        .map_err(js_error)?
+        .into_js()
 }

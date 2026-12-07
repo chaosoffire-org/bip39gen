@@ -3,7 +3,7 @@ name = "bip39gen"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
-description = "BIP39 generation library: raw 16/32-byte entropy, OS random, Argon2id passphrase, and hybrid modes"
+description = "BIP39 generation and first-address derivation for Bitcoin, EVM, Solana, and TRON"
 license = "MIT"
 
 [workspace]

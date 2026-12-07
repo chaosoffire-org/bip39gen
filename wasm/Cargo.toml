@@ -10,7 +10,6 @@ license = "MIT"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-anyhow = "1"
 bip39gen = { path = "..", default-features = false }
 console_error_panic_hook = "0.1"
 serde = { version = "1", features = ["derive"] }

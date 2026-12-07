@@ -1,5 +1,5 @@
 use anyhow::Result;
-use bip39gen::{from_base64, from_hex, from_passphrase, hybrid, random, Generated, HybridSources};
+use bip39gen::{EntropySources, HybridSources, MnemonicGenerator, MnemonicOutput, WordCount};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser, Debug)]
@@ -24,8 +24,8 @@ enum Command {
     /// Generate 12 or 24 words directly from OS entropy.
     Random {
         /// 12 or 24 words.
-        #[arg(long, default_value_t = 12)]
-        words: usize,
+        #[arg(long, default_value_t = WordCount::Twelve)]
+        words: WordCount,
     },
     /// Use exactly 16 bytes (12 words) or 32 bytes (24 words) of hex as BIP39 entropy.
     FromHex {
@@ -42,8 +42,8 @@ enum Command {
         /// Passphrase bytes (UTF-8).
         passphrase: String,
         /// 12 or 24 words.
-        #[arg(long, default_value_t = 12)]
-        words: usize,
+        #[arg(long, default_value_t = WordCount::Twelve)]
+        words: WordCount,
         /// Print input_hex and salt_hex to stderr for reproducibility.
         #[arg(long)]
         show_input: bool,
@@ -63,48 +63,49 @@ enum Command {
         #[arg(long, value_name = "TEXT", action = clap::ArgAction::Append)]
         passphrase: Vec<String>,
         /// 12 or 24 words.
-        #[arg(long, default_value_t = 12)]
-        words: usize,
+        #[arg(long, default_value_t = WordCount::Twelve)]
+        words: WordCount,
         /// Print input_hex and salt_hex to stderr for reproducibility.
         #[arg(long)]
         show_input: bool,
     },
 }
 
-fn print_input(generated: &Generated) {
-    if let Some(input) = &generated.input_hex {
-        eprintln!("input_hex: {input}");
-    }
-    if let Some(salt) = &generated.salt_hex {
-        eprintln!("salt_hex: {salt}");
+fn print_trace(generated: &MnemonicOutput) {
+    if let Some(trace) = &generated.trace {
+        eprintln!("input_hex: {}", trace.input_hex);
+        if let Some(salt) = &trace.salt_hex {
+            eprintln!("salt_hex: {salt}");
+        }
     }
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    let generator = MnemonicGenerator::system();
 
     let generated = match cli.command {
-        Command::Random { words } => random(words)?,
+        Command::Random { words } => generator.random(words)?,
         Command::FromHex { hex } => {
             eprintln!(
                 "warning: raw entropy mode. Only choose this if you know exactly what you are doing: the bytes are used directly as BIP39 entropy, with no KDF."
             );
-            from_hex(&hex)?
+            generator.from_hex(&hex)?
         }
         Command::FromBase64 { base64 } => {
             eprintln!(
                 "warning: raw entropy mode. Only choose this if you know exactly what you are doing: the bytes are used directly as BIP39 entropy, with no KDF."
             );
-            from_base64(&base64)?
+            generator.from_base64(&base64)?
         }
         Command::FromPassphrase {
             passphrase,
             words,
             show_input,
         } => {
-            let generated = from_passphrase(&passphrase, words)?;
+            let generated = generator.from_passphrase(&passphrase, words)?;
             if show_input {
-                print_input(&generated);
+                print_trace(&generated);
             }
             eprintln!(
                 "warning: non-standard Argon2id brainwallet mode. A weak passphrase remains weak; salt=SHA-256(passphrase). Standard wallets cannot recover this without the same tool and parameters."
@@ -121,13 +122,15 @@ fn main() -> Result<()> {
         } => {
             let sources = HybridSources {
                 random,
-                hex,
-                base64,
-                passphrase,
+                extra: EntropySources {
+                    hex,
+                    base64,
+                    passphrase,
+                },
             };
-            let generated = hybrid(&sources, words)?;
+            let generated = generator.from_hybrid(&sources, words)?;
             if show_input {
-                print_input(&generated);
+                print_trace(&generated);
             }
             eprintln!(
                 "warning: non-standard Argon2id hybrid mode. input=concatenation of random,hex,base64,passphrase; salt=SHA-256(input). Standard wallets cannot recover this without the same tool, inputs, and parameters."
@@ -141,6 +144,6 @@ fn main() -> Result<()> {
         }
     };
 
-    println!("{}", generated.mnemonic);
+    println!("{}", generated.phrase);
     Ok(())
 }
