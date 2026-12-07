@@ -2,8 +2,8 @@ import type { EntropySample } from "@/domain";
 
 const GRID_SIZE = 24;
 const GRID_COLOR = "rgba(31, 29, 26, 0.07)";
-const TRAIL_COLOR = "rgba(31, 90, 69, 0.65)";
-const DOT_COLOR = "rgba(31, 90, 69, 0.8)";
+const SAMPLE_COLOR = "rgba(94, 234, 212, 0.78)";
+const LATEST_SAMPLE_COLOR = "rgba(134, 239, 172, 0.95)";
 
 export function renderEntropyPad(
   canvas: HTMLCanvasElement,
@@ -24,7 +24,7 @@ export function renderEntropyPad(
   context.setTransform(dpr, 0, 0, dpr, 0, 0);
   context.clearRect(0, 0, rect.width, rect.height);
   drawGrid(context, rect.width, rect.height);
-  drawTrail(context, samples);
+  drawSamples(context, samples);
 }
 
 function drawGrid(
@@ -48,24 +48,21 @@ function drawGrid(
   }
 }
 
-function drawTrail(
+function drawSamples(
   context: CanvasRenderingContext2D,
   samples: readonly EntropySample[],
 ): void {
-  if (samples.length < 2) return;
-
-  context.lineWidth = 1.5;
-  context.strokeStyle = TRAIL_COLOR;
-  context.beginPath();
-  context.moveTo(samples[0].x, samples[0].y);
-  for (let index = 1; index < samples.length; index++) {
-    context.lineTo(samples[index].x, samples[index].y);
+  for (const sample of samples) {
+    context.fillStyle = SAMPLE_COLOR;
+    context.beginPath();
+    context.arc(sample.x, sample.y, 1.7, 0, Math.PI * 2);
+    context.fill();
   }
-  context.stroke();
 
-  const last = samples[samples.length - 1];
-  context.fillStyle = DOT_COLOR;
+  const latest = samples[samples.length - 1];
+  if (!latest) return;
+  context.fillStyle = LATEST_SAMPLE_COLOR;
   context.beginPath();
-  context.arc(last.x, last.y, 2.3, 0, Math.PI * 2);
+  context.arc(latest.x, latest.y, 2.4, 0, Math.PI * 2);
   context.fill();
 }
