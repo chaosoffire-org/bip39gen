@@ -2,6 +2,7 @@
 name = "bip39gen-wasm"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.100.1"
 publish = false
 description = "WASM bindings for the bip39gen library"
 license = "MIT"

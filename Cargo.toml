@@ -2,7 +2,7 @@
 name = "bip39gen"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.100.1"
 description = "BIP39 generation and first-address derivation for Bitcoin, EVM, Solana, and TRON"
 license = "MIT"
 
@@ -21,12 +21,15 @@ required-features = ["cli"]
 [features]
 # Native builds keep full NFKD passphrase normalization by default.
 # The wasm crate opts out with default-features = false for a smaller bundle.
-default = ["cli", "unicode-normalization"]
+default = ["cli", "unicode-normalization", "anyhow-std"]
 cli = ["dep:clap"]
 unicode-normalization = ["bip39/std"]
+# Native builds keep anyhow's std backtrace support. The wasm crate disables
+# this feature, so its error type does not pull std::backtrace into the bundle.
+anyhow-std = ["anyhow/std"]
 
 [dependencies]
-anyhow = "1"
+anyhow = { version = "1", default-features = false }
 argon2 = "0.5"
 base64 = "0.22"
 bip32 = { version = "0.5.3", default-features = false, features = ["secp256k1", "std"] }
