@@ -16,6 +16,17 @@ pub trait KeyDerivation {
     }
 }
 
+/// The KDF roles required by the mnemonic generator.
+///
+/// The set is assembled by the composition root and injected into the service.
+pub trait KdfService {
+    /// Passphrase and hybrid derivation (slow, salted).
+    fn password(&self) -> &dyn KeyDerivation;
+
+    /// RNG entropy mixing (fast, no salt).
+    fn rng(&self) -> &dyn KeyDerivation;
+}
+
 /// The BIP39 side of the domain: entropy-to-phrase and phrase-to-seed.
 pub trait MnemonicCodec {
     fn encode(&self, entropy: &Entropy) -> Result<String>;

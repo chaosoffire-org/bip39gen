@@ -1,16 +1,17 @@
 //! Composition root for the standard production stack.
 
-use crate::adapters::{all_schemes, Argon2idKdf, Bip39English, OsEntropy};
+use crate::adapters::{all_schemes, Argon2idKdf, Bip39English, OsEntropy, Sha256Kdf};
+use crate::kdf::KdfSet;
 use crate::services::{AddressDeriver, MnemonicGenerator};
 
-impl MnemonicGenerator<OsEntropy, Argon2idKdf, Bip39English> {
-    /// OS entropy, Argon2id, and BIP39 English.
+impl MnemonicGenerator<OsEntropy, KdfSet, Bip39English> {
+    /// OS entropy, Argon2id for deterministic modes, SHA-256 for RNG, and BIP39 English.
     pub fn system() -> Self {
-        Self::new(OsEntropy, Argon2idKdf, Bip39English)
+        Self::new(OsEntropy, KdfSet::new(Argon2idKdf, Sha256Kdf), Bip39English)
     }
 }
 
-impl Default for MnemonicGenerator<OsEntropy, Argon2idKdf, Bip39English> {
+impl Default for MnemonicGenerator<OsEntropy, KdfSet, Bip39English> {
     fn default() -> Self {
         Self::system()
     }

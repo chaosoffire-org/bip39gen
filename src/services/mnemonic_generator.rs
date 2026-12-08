@@ -1,21 +1,22 @@
 use super::sources::{decode_base64, EntropySources, HybridSources};
 use crate::model::{DerivationTrace, Entropy, MnemonicOutput, WordCount};
-use crate::ports::{EntropySource, KeyDerivation, MnemonicCodec};
+use crate::ports::{EntropySource, MnemonicCodec};
+use crate::ports::{KdfService, KeyDerivation};
 use anyhow::{bail, Context, Result};
 
-/// Creates mnemonics from entropy, with injectable entropy, KDF, and codec.
+/// Creates mnemonics from entropy, with injectable entropy, KDFs, and codec.
 pub struct MnemonicGenerator<E, K, C> {
     entropy: E,
-    kdf: K,
+    kdfs: K,
     codec: C,
 }
 
 impl<E, K, C> MnemonicGenerator<E, K, C> {
-    /// Inject the entropy source, KDF, and mnemonic codec.
-    pub fn new(entropy: E, kdf: K, codec: C) -> Self {
+    /// Inject the entropy source, KDF map, and mnemonic codec.
+    pub fn new(entropy: E, kdfs: K, codec: C) -> Self {
         Self {
             entropy,
-            kdf,
+            kdfs,
             codec,
         }
     }
@@ -24,7 +25,7 @@ impl<E, K, C> MnemonicGenerator<E, K, C> {
 impl<E, K, C> MnemonicGenerator<E, K, C>
 where
     E: EntropySource,
-    K: KeyDerivation,
+    K: KdfService,
     C: MnemonicCodec,
 {
     /// Generate a mnemonic directly from the injected entropy source.
@@ -53,14 +54,15 @@ where
         if passphrase.is_empty() {
             bail!("passphrase must not be empty");
         }
-        let (entropy, trace) = self.derive_entropy(passphrase.as_bytes(), words)?;
+        let (entropy, trace) =
+            self.derive_entropy(self.kdfs.password(), passphrase.as_bytes(), words)?;
         self.output(entropy, Some(trace))
     }
 
     /// Injected entropy, user entropy, and extra sources.
     ///
     /// With no user or extra input, the injected entropy is used directly.
-    /// Otherwise all inputs are concatenated and passed through the injected KDF.
+    /// Otherwise all inputs are concatenated and passed through the injected RNG KDF.
     pub fn from_rng(
         &self,
         user_entropy: &[u8],
@@ -74,14 +76,14 @@ where
         let mut input = self.entropy_bytes(32)?;
         input.extend_from_slice(user_entropy);
         input.extend_from_slice(&sources.collect()?);
-        let (entropy, trace) = self.derive_entropy(&input, words)?;
+        let (entropy, trace) = self.derive_entropy(self.kdfs.rng(), &input, words)?;
         self.output(entropy, Some(trace))
     }
 
     /// Random and/or extra sources, all through the injected KDF.
     pub fn from_hybrid(&self, sources: &HybridSources, words: WordCount) -> Result<MnemonicOutput> {
         let input = self.hybrid_input(sources)?;
-        let (entropy, trace) = self.derive_entropy(&input, words)?;
+        let (entropy, trace) = self.derive_entropy(self.kdfs.password(), &input, words)?;
         self.output(entropy, Some(trace))
     }
 
@@ -103,10 +105,15 @@ where
         Ok(input)
     }
 
-    fn derive_entropy(&self, input: &[u8], words: WordCount) -> Result<(Entropy, DerivationTrace)> {
+    fn derive_entropy(
+        &self,
+        kdf: &dyn KeyDerivation,
+        input: &[u8],
+        words: WordCount,
+    ) -> Result<(Entropy, DerivationTrace)> {
         let mut bytes = vec![0_u8; words.entropy_len()];
-        self.kdf.derive(input, &mut bytes)?;
-        let salt_hex = self.kdf.salt(input).map(hex::encode);
+        kdf.derive(input, &mut bytes)?;
+        let salt_hex = kdf.salt(input).map(hex::encode);
         Ok((
             Entropy::new(bytes)?,
             DerivationTrace::kdf(hex::encode(input), salt_hex),
@@ -123,7 +130,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::{Argon2idKdf, Bip39English, OsEntropy};
+    use crate::adapters::{Bip39English, OsEntropy};
+    use crate::kdf::KdfSet;
     use base64::Engine;
 
     const ZERO_12: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -161,7 +169,11 @@ mod tests {
         }
     }
 
-    fn generator() -> MnemonicGenerator<OsEntropy, Argon2idKdf, Bip39English> {
+    fn fixed_kdfs() -> KdfSet {
+        KdfSet::new(FixedKdf(0), FixedKdf(0))
+    }
+
+    fn generator() -> MnemonicGenerator<OsEntropy, KdfSet, Bip39English> {
         MnemonicGenerator::system()
     }
 
@@ -313,6 +325,14 @@ mod tests {
     }
 
     #[test]
+    fn rng_uses_sha256_kdf_without_argon2_salt() {
+        let output = generator()
+            .from_rng(b"mouse", &EntropySources::default(), WordCount::Twelve)
+            .unwrap();
+        assert_eq!(output.trace.unwrap().salt_hex, None);
+    }
+
+    #[test]
     fn rng_with_sources_uses_kdf_when_extra_are_present() {
         let sources = EntropySources {
             hex: vec!["6162".to_string()],
@@ -350,7 +370,7 @@ mod tests {
     #[test]
     fn injected_entropy_and_kdf_drive_generation() {
         let generator =
-            MnemonicGenerator::new(FixedEntropy(vec![0; 32]), FixedKdf(0), Bip39English);
+            MnemonicGenerator::new(FixedEntropy(vec![0; 32]), fixed_kdfs(), Bip39English);
         assert_eq!(generator.random(WordCount::Twelve).unwrap().phrase, ZERO_12);
         assert_eq!(
             generator
@@ -382,9 +402,52 @@ mod tests {
     }
 
     #[test]
+    fn password_and_rng_roles_are_independent() {
+        let forward = MnemonicGenerator::new(
+            FixedEntropy(vec![0; 32]),
+            KdfSet::new(FixedKdf(0), FixedKdf(1)),
+            Bip39English,
+        );
+        assert_eq!(
+            forward
+                .from_passphrase("x", WordCount::Twelve)
+                .unwrap()
+                .phrase,
+            ZERO_12
+        );
+        assert_ne!(
+            forward
+                .from_rng(b"x", &EntropySources::default(), WordCount::Twelve)
+                .unwrap()
+                .phrase,
+            ZERO_12
+        );
+
+        let reverse = MnemonicGenerator::new(
+            FixedEntropy(vec![0; 32]),
+            KdfSet::new(FixedKdf(1), FixedKdf(0)),
+            Bip39English,
+        );
+        assert_ne!(
+            reverse
+                .from_passphrase("x", WordCount::Twelve)
+                .unwrap()
+                .phrase,
+            ZERO_12
+        );
+        assert_eq!(
+            reverse
+                .from_rng(b"x", &EntropySources::default(), WordCount::Twelve)
+                .unwrap()
+                .phrase,
+            ZERO_12
+        );
+    }
+
+    #[test]
     fn fixed_kdf_trace_has_no_salt() {
         let generator =
-            MnemonicGenerator::new(FixedEntropy(vec![0; 32]), FixedKdf(0), Bip39English);
+            MnemonicGenerator::new(FixedEntropy(vec![0; 32]), fixed_kdfs(), Bip39English);
         let output = generator
             .from_passphrase("anything", WordCount::Twelve)
             .unwrap();
